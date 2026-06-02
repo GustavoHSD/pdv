@@ -30,7 +30,11 @@ import {
   CreditCard,
   Coins,
   Settings as SettingsIcon,
-  Monitor
+  Monitor,
+  Copy,
+  Check,
+  Smartphone,
+  Share2
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { onOpenUrl, getCurrent } from "@tauri-apps/plugin-deep-link";
@@ -1754,6 +1758,10 @@ function RootLayout() {
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const phoneQrCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [currentPixPayload, setCurrentPixPayload] = useState("");
+  const [copiedPix, setCopiedPix] = useState(false);
+  const [showPhoneQr, setShowPhoneQr] = useState(false);
   
   // Cart state
   const [cart, setCart] = useState<Array<{
@@ -2231,27 +2239,33 @@ function RootLayout() {
 
   // Generate and draw PIX QR Code when PIX option is selected in the payment modal
   useEffect(() => {
-    if (selectedPaymentMethod === "pix" && showPaymentModal && canvasRef.current) {
+    if (selectedPaymentMethod === "pix" && showPaymentModal) {
       const pixKey = dbPixKey || "123455678909";
       const pixName = dbPixName || "FUSO FERRAMENTAS";
       const pixCity = dbPixCity || "CURITIBA";
       const payload = generatePixPayload(pixKey, pixName, pixCity, cartTotals.totalAmount);
+      setCurrentPixPayload(payload);
       
-      QRCode.toCanvas(
-        canvasRef.current,
-        payload,
-        {
-          width: 180,
-          margin: 1,
-          color: {
-            dark: "#000000",
-            light: "#ffffff",
+      if (canvasRef.current) {
+        QRCode.toCanvas(
+          canvasRef.current,
+          payload,
+          {
+            width: 180,
+            margin: 1,
+            color: {
+              dark: "#000000",
+              light: "#ffffff",
+            },
           },
-        },
-        (error) => {
-          if (error) console.error("Error generating PIX QR Code:", error);
-        }
-      );
+          (error) => {
+            if (error) console.error("Error generating PIX QR Code:", error);
+          }
+        );
+      }
+    } else {
+      setCurrentPixPayload("");
+      setShowPhoneQr(false);
     }
   }, [
     selectedPaymentMethod,
@@ -2261,6 +2275,28 @@ function RootLayout() {
     dbPixCity,
     cartTotals.totalAmount
   ]);
+
+  // Generate and draw Phone Sharing QR Code when showPhoneQr is true and phoneQrCanvasRef is available
+  useEffect(() => {
+    if (showPhoneQr && currentPixPayload && phoneQrCanvasRef.current) {
+      const shareUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(currentPixPayload)}`;
+      QRCode.toCanvas(
+        phoneQrCanvasRef.current,
+        shareUrl,
+        {
+          width: 180,
+          margin: 1,
+          color: {
+            dark: "#000000",
+            light: "#ffffff",
+          },
+        },
+        (error) => {
+          if (error) console.error("Error generating Phone Share QR Code:", error);
+        }
+      );
+    }
+  }, [showPhoneQr, currentPixPayload]);
 
   // Keyboard Event Handlers
   useEffect(() => {
@@ -3150,15 +3186,91 @@ function RootLayout() {
 
                 {selectedPaymentMethod === "pix" && (
                   <div className="flex flex-col items-center justify-center space-y-3 bg-white/2 border border-white/5 rounded-xl p-4 animate-in slide-in-from-top-2 duration-150">
-                    <div className="bg-white p-2 rounded-xl border border-white/10 shadow-lg">
-                      <canvas ref={canvasRef} className="w-[180px] h-[180px]" />
-                    </div>
-                    <div className="text-center">
-                      <span className="text-[10px] font-bold text-primary uppercase tracking-wider">QR Code PIX Copia e Cola Estático</span>
-                      <p className="text-[9px] text-slate-500 mt-1 max-w-[280px]">
-                        Aponte a câmera do aplicativo do banco para o QR code acima. O valor de <strong className="text-slate-300">{formatCurrency(cartTotals.totalAmount)}</strong> já está embutido.
-                      </p>
-                    </div>
+                    {!showPhoneQr ? (
+                      <>
+                        <div className="bg-white p-2 rounded-xl border border-white/10 shadow-lg">
+                          <canvas ref={canvasRef} className="w-[180px] h-[180px]" />
+                        </div>
+                        <div className="text-center">
+                          <span className="text-[10px] font-bold text-primary uppercase tracking-wider">QR Code PIX Estático</span>
+                          <p className="text-[9px] text-slate-500 mt-1 max-w-[280px]">
+                            Aponte a câmera do aplicativo do banco para o QR code acima. O valor de <strong className="text-slate-300">{formatCurrency(cartTotals.totalAmount)}</strong> já está embutido.
+                          </p>
+                        </div>
+                        
+                        {/* Pix Sharing Actions */}
+                        <div className="grid grid-cols-3 gap-2 w-full pt-2 border-t border-white/5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (currentPixPayload) {
+                                navigator.clipboard.writeText(currentPixPayload);
+                                setCopiedPix(true);
+                                setTimeout(() => setCopiedPix(false), 2000);
+                              }
+                            }}
+                            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg bg-white/5 border border-white/5 hover:bg-white/10 hover:border-white/10 text-slate-300 hover:text-white transition-all cursor-pointer"
+                          >
+                            {copiedPix ? (
+                              <>
+                                <Check className="w-4 h-4 text-emerald-400 animate-bounce" />
+                                <span className="text-[8px] font-bold text-emerald-400">Copiado!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-4 h-4 text-slate-400" />
+                                <span className="text-[8px] font-bold">Copiar Pix</span>
+                              </>
+                            )}
+                          </button>
+                          
+                          <button
+                            type="button"
+                            onClick={() => setShowPhoneQr(true)}
+                            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg bg-white/5 border border-white/5 hover:bg-white/10 hover:border-white/10 text-slate-300 hover:text-white transition-all cursor-pointer"
+                          >
+                            <Smartphone className="w-4 h-4 text-slate-400" />
+                            <span className="text-[8px] font-bold">No Celular</span>
+                          </button>
+                          
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (currentPixPayload) {
+                                const text = `Olá! Segue o Pix Copia e Cola para pagamento no valor de ${formatCurrency(cartTotals.totalAmount)}:\n\n${currentPixPayload}`;
+                                openUrl(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`);
+                              }
+                            }}
+                            className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg bg-white/5 border border-white/5 hover:bg-white/10 hover:border-white/10 text-slate-300 hover:text-white transition-all cursor-pointer"
+                          >
+                            <Share2 className="w-4 h-4 text-slate-400" />
+                            <span className="text-[8px] font-bold">WhatsApp</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="bg-white p-2 rounded-xl border border-white/10 shadow-lg">
+                          <canvas ref={phoneQrCanvasRef} className="w-[180px] h-[180px]" />
+                        </div>
+                        <div className="text-center">
+                          <span className="text-[10px] font-bold text-amber-500 uppercase tracking-wider flex items-center justify-center gap-1">
+                            <Smartphone className="w-3.5 h-3.5" /> Transferir QR Code
+                          </span>
+                          <p className="text-[9px] text-slate-400 mt-1 max-w-[280px]">
+                            Abra a câmera do <strong>seu celular</strong> e escaneie o código acima para carregar o Pix no seu aparelho e mostrá-lo ao cliente.
+                          </p>
+                        </div>
+                        
+                        <button
+                          type="button"
+                          onClick={() => setShowPhoneQr(false)}
+                          className="w-full py-2 bg-primary/10 border border-primary/20 hover:bg-primary/20 text-primary hover:text-white rounded-lg text-[10px] font-bold transition-all cursor-pointer"
+                        >
+                          Voltar ao QR Code de Pagamento
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
 

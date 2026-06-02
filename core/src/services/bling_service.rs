@@ -536,12 +536,14 @@ impl BlingService {
             tipo: String,
             #[serde(rename = "indicadorIEDestinatario")]
             indicador_ie_destinatario: i32,
+            situacao: String,
         }
 
         let create_payload = CreateContactPayload {
             nome: name.to_string(),
-            tipo: "C".to_string(), // Client
+            tipo: "Física".to_string(), // Person Type (Física, Juridica, Estrangeira)
             indicador_ie_destinatario: 9, // Não contribuinte
+            situacao: "A".to_string(), // Situation: A (Ativo)
         };
 
         let response = self.client.post(&url)
