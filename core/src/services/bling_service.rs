@@ -533,7 +533,7 @@ impl BlingService {
         #[derive(serde::Serialize)]
         struct CreateContactPayload {
             nome: String,
-            tipo: i32,
+            tipo: String,
             #[serde(rename = "indicadorIEDestinatario")]
             indicador_ie_destinatario: i32,
             situacao: String,
@@ -541,7 +541,7 @@ impl BlingService {
 
         let create_payload = CreateContactPayload {
             nome: name.to_string(),
-            tipo: 1, // 1 = Física, 2 = Jurídica, 3 = Estrangeira
+            tipo: "F".to_string(), // "F" = Física, "J" = Jurídica, "E" = Estrangeira
             indicador_ie_destinatario: 9, // Não contribuinte
             situacao: "A".to_string(), // Situation: A (Ativo)
         };
