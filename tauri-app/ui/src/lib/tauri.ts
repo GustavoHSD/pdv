@@ -1,0 +1,173 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface Product {
+  id: string;
+  sku: string;
+  name: string;
+  price: number; // in cents
+  bling_id: string | null;
+  is_active: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+  last_bling_sync: string | null;
+}
+
+export interface SaleItemInput {
+  product_id: string | null;
+  custom_name: string | null;
+  quantity: number;
+  unit_price: number; // in cents
+}
+
+export interface BlingSyncSummary {
+  imported_products: number;
+  synchronized_sales: number;
+  total_amount_synced: number; // in cents
+}
+
+export async function searchProducts(query: string): Promise<Product[]> {
+  return invoke<Product[]>("search_products", { query });
+}
+
+export async function quickRegisterProduct(name: string, sku: string, price: number): Promise<Product> {
+  return invoke<Product>("quick_register_product", { payload: { name, sku, price } });
+}
+
+export async function processSale(items: SaleItemInput[], paymentMethod: string | null): Promise<void> {
+  return invoke<void>("process_sale", { items, paymentMethod });
+}
+
+export async function triggerBlingProductsSync(): Promise<BlingSyncSummary> {
+  return invoke<BlingSyncSummary>("trigger_bling_products_sync");
+}
+
+export async function triggerBlingSalesSync(): Promise<BlingSyncSummary> {
+  return invoke<BlingSyncSummary>("trigger_bling_sales_sync");
+}
+
+export async function triggerSingleSaleSync(saleId: string): Promise<BlingSyncSummary> {
+  return invoke<BlingSyncSummary>("trigger_single_sale_sync", { saleId });
+}
+
+export interface DashboardSummaryDto {
+  today_revenue: number;
+  today_transactions: number;
+  today_aov: number;
+  pending_syncs: number;
+  failed_syncs: number;
+  unregistered_ratio: number;
+}
+
+export interface HourlySalesDto {
+  hour: string;
+  transactions: number;
+  revenue: number;
+}
+
+export interface TopProductDto {
+  name: string;
+  quantity: number;
+  is_unregistered: boolean;
+}
+
+export async function getDashboardSummary(): Promise<DashboardSummaryDto> {
+  return invoke<DashboardSummaryDto>("get_dashboard_summary");
+}
+
+export async function getHourlyAnalytics(): Promise<HourlySalesDto[]> {
+  return invoke<HourlySalesDto[]>("get_hourly_analytics");
+}
+
+export async function getTopProducts(): Promise<TopProductDto[]> {
+  return invoke<TopProductDto[]>("get_top_products");
+}
+
+export async function updateProduct(payload: {
+  id: string;
+  sku: string;
+  name: string;
+  price: number;
+  bling_id: string | null;
+  is_active: boolean;
+}): Promise<void> {
+  return invoke<void>("update_product", { payload });
+}
+
+export async function toggleProductStatus(id: string, isActive: boolean): Promise<void> {
+  return invoke<void>("toggle_product_status", { id, isActive });
+}
+
+export async function fetchCatalogTable(): Promise<Product[]> {
+  return invoke<Product[]>("fetch_catalog_table");
+}
+
+export async function triggerBlingCatalogPull(): Promise<void> {
+  return invoke<void>("trigger_bling_catalog_pull");
+}
+
+export async function linkBlingId(productId: string, blingId: string): Promise<void> {
+  return invoke<void>("link_bling_id", { productId, blingId });
+}
+
+export async function checkBlingIntegration(): Promise<boolean> {
+  return invoke<boolean>("check_bling_integration");
+}
+
+export async function getIntegrationEnabled(): Promise<boolean> {
+  return invoke<boolean>("get_integration_enabled");
+}
+
+export async function setIntegrationEnabled(enabled: boolean): Promise<void> {
+  return invoke<void>("set_integration_enabled", { enabled });
+}
+
+export async function getBlingApiKey(): Promise<string> {
+  return invoke<string>("get_bling_api_key");
+}
+
+export async function setBlingApiKey(apiKey: string): Promise<void> {
+  return invoke<void>("set_bling_api_key", { apiKey });
+}
+
+export async function exchangeBlingCode(code: string): Promise<void> {
+  return invoke<void>("exchange_bling_code", { code });
+}
+
+export interface Sale {
+  id: string;
+  total_amount: number; // in cents
+  sync_status: "pending" | "synchronized" | "failed";
+  payment_method: string | null;
+  created_at: string | null;
+}
+
+export interface SaleItem {
+  id: string;
+  sale_id: string;
+  product_id: string | null;
+  custom_name: string | null;
+  quantity: number;
+  unit_price: number; // in cents
+  subtotal: number; // in cents
+}
+
+export interface SaleWithItems {
+  sale: Sale;
+  items: SaleItem[];
+}
+
+export async function getTodaysSales(): Promise<SaleWithItems[]> {
+  return invoke<SaleWithItems[]>("get_todays_sales");
+}
+
+export async function getSetting(key: string): Promise<string> {
+  return invoke<string>("get_setting", { key });
+}
+
+export async function setSetting(key: string, value: string): Promise<void> {
+  return invoke<void>("set_setting", { key, value });
+}
+
+export async function fetchCatalogPage(limit: number, offset: number, search: string): Promise<Product[]> {
+  return invoke<Product[]>("fetch_catalog_page", { limit, offset, search });
+}

@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "core",
+    "tauri-app"
+]
+resolver = "2"
