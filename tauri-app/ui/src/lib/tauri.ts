@@ -70,16 +70,16 @@ export interface TopProductDto {
   is_unregistered: boolean;
 }
 
-export async function getDashboardSummary(): Promise<DashboardSummaryDto> {
-  return invoke<DashboardSummaryDto>("get_dashboard_summary");
+export async function getDashboardSummary(startDate?: string | null, endDate?: string | null): Promise<DashboardSummaryDto> {
+  return invoke<DashboardSummaryDto>("get_dashboard_summary", { startDate, endDate });
 }
 
-export async function getHourlyAnalytics(): Promise<HourlySalesDto[]> {
-  return invoke<HourlySalesDto[]>("get_hourly_analytics");
+export async function getHourlyAnalytics(startDate?: string | null, endDate?: string | null): Promise<HourlySalesDto[]> {
+  return invoke<HourlySalesDto[]>("get_hourly_analytics", { startDate, endDate });
 }
 
-export async function getTopProducts(): Promise<TopProductDto[]> {
-  return invoke<TopProductDto[]>("get_top_products");
+export async function getTopProducts(startDate?: string | null, endDate?: string | null): Promise<TopProductDto[]> {
+  return invoke<TopProductDto[]>("get_top_products", { startDate, endDate });
 }
 
 export async function updateProduct(payload: {
@@ -170,4 +170,34 @@ export async function setSetting(key: string, value: string): Promise<void> {
 
 export async function fetchCatalogPage(limit: number, offset: number, search: string): Promise<Product[]> {
   return invoke<Product[]>("fetch_catalog_page", { limit, offset, search });
+}
+
+export interface BlingPaymentMethod {
+  id: number;
+  descricao: string;
+  situacao?: number;
+}
+
+export interface BlingCategory {
+  id: number;
+  descricao: string;
+  tipo?: number;
+}
+
+export interface BlingAccount {
+  id: number;
+  descricao: string;
+  tipo?: string;
+}
+
+export async function fetchBlingPaymentMethods(): Promise<BlingPaymentMethod[]> {
+  return invoke<BlingPaymentMethod[]>("fetch_bling_payment_methods");
+}
+
+export async function fetchBlingCategories(): Promise<BlingCategory[]> {
+  return invoke<BlingCategory[]>("fetch_bling_categories");
+}
+
+export async function fetchBlingAccounts(): Promise<BlingAccount[]> {
+  return invoke<BlingAccount[]>("fetch_bling_accounts");
 }

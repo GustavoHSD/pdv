@@ -15,7 +15,14 @@ impl SqliteDashboardRepository {
 
 #[async_trait]
 impl DashboardRepository for SqliteDashboardRepository {
-    async fn get_summary(&self) -> Result<DashboardSummaryDto, sqlx::Error> {
+    async fn get_summary(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<DashboardSummaryDto, sqlx::Error> {
+        let start = start_date.unwrap_or_else(|| "now".to_string());
+        let end = end_date.unwrap_or_else(|| "now".to_string());
+
         let query = "
             WITH summary AS (
                 SELECT 
@@ -24,7 +31,7 @@ impl DashboardRepository for SqliteDashboardRepository {
                     COALESCE(SUM(CASE WHEN sync_status = 'pending' THEN 1 ELSE 0 END), 0) as pending_syncs,
                     COALESCE(SUM(CASE WHEN sync_status = 'failed' THEN 1 ELSE 0 END), 0) as failed_syncs
                 FROM sales
-                WHERE DATE(created_at) = DATE('now')
+                WHERE DATE(created_at) BETWEEN DATE(?) AND DATE(?)
             ),
             ratio AS (
                 SELECT 
@@ -32,7 +39,7 @@ impl DashboardRepository for SqliteDashboardRepository {
                     COALESCE(SUM(si.quantity), 0) as total_qty
                 FROM sale_items si
                 INNER JOIN sales s ON si.sale_id = s.id
-                WHERE DATE(s.created_at) = DATE('now')
+                WHERE DATE(s.created_at) BETWEEN DATE(?) AND DATE(?)
             )
             SELECT 
                 s.today_revenue,
@@ -45,6 +52,10 @@ impl DashboardRepository for SqliteDashboardRepository {
         ";
 
         let row = sqlx::query(query)
+            .bind(&start)
+            .bind(&end)
+            .bind(&start)
+            .bind(&end)
             .fetch_one(&self.pool)
             .await?;
 
@@ -77,24 +88,40 @@ impl DashboardRepository for SqliteDashboardRepository {
         })
     }
 
-    async fn get_hourly_sales(&self) -> Result<Vec<HourlySalesDto>, sqlx::Error> {
+    async fn get_hourly_sales(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<Vec<HourlySalesDto>, sqlx::Error> {
+        let start = start_date.unwrap_or_else(|| "now".to_string());
+        let end = end_date.unwrap_or_else(|| "now".to_string());
+
         let query = "
             SELECT 
                 strftime('%H', created_at) as hour, 
                 COUNT(id) as transactions, 
                 COALESCE(SUM(total_amount), 0) as revenue 
             FROM sales 
-            WHERE DATE(created_at) = DATE('now') 
+            WHERE DATE(created_at) BETWEEN DATE(?) AND DATE(?)
             GROUP BY hour 
             ORDER BY hour ASC;
         ";
 
         sqlx::query_as::<_, HourlySalesDto>(query)
+            .bind(&start)
+            .bind(&end)
             .fetch_all(&self.pool)
             .await
     }
 
-    async fn get_top_products(&self) -> Result<Vec<TopProductDto>, sqlx::Error> {
+    async fn get_top_products(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<Vec<TopProductDto>, sqlx::Error> {
+        let start = start_date.unwrap_or_else(|| "now".to_string());
+        let end = end_date.unwrap_or_else(|| "now".to_string());
+
         let query = "
             SELECT 
                 COALESCE(p.name, si.custom_name) as name, 
@@ -103,13 +130,15 @@ impl DashboardRepository for SqliteDashboardRepository {
             FROM sale_items si 
             LEFT JOIN products p ON si.product_id = p.id 
             INNER JOIN sales s ON si.sale_id = s.id 
-            WHERE DATE(s.created_at) = DATE('now') 
+            WHERE DATE(s.created_at) BETWEEN DATE(?) AND DATE(?)
             GROUP BY name, is_unregistered 
             ORDER BY SUM(si.quantity) DESC 
             LIMIT 5;
         ";
 
         sqlx::query_as::<_, TopProductDto>(query)
+            .bind(&start)
+            .bind(&end)
             .fetch_all(&self.pool)
             .await
     }

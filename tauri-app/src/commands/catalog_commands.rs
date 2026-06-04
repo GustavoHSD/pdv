@@ -304,3 +304,53 @@ pub async fn exchange_bling_code(
     log::info!("Successfully exchanged Bling OAuth authorization code and saved credentials.");
     Ok(())
 }
+
+use core_pdv::services::bling_service::{BlingPaymentMethod, BlingCategory, BlingAccount};
+
+#[tauri::command]
+pub async fn fetch_bling_payment_methods(
+    state: State<'_, AppState>,
+) -> Result<Vec<BlingPaymentMethod>, CommandError> {
+    let enabled = get_integration_enabled(state.clone()).await?;
+    if !enabled {
+        return Err(CommandError {
+            message: "Integração Bling está desativada (OFF).".to_string(),
+        });
+    }
+
+    state.bling_service.fetch_payment_methods().await.map_err(|e| CommandError {
+        message: e,
+    })
+}
+
+#[tauri::command]
+pub async fn fetch_bling_categories(
+    state: State<'_, AppState>,
+) -> Result<Vec<BlingCategory>, CommandError> {
+    let enabled = get_integration_enabled(state.clone()).await?;
+    if !enabled {
+        return Err(CommandError {
+            message: "Integração Bling está desativada (OFF).".to_string(),
+        });
+    }
+
+    state.bling_service.fetch_categories().await.map_err(|e| CommandError {
+        message: e,
+    })
+}
+
+#[tauri::command]
+pub async fn fetch_bling_accounts(
+    state: State<'_, AppState>,
+) -> Result<Vec<BlingAccount>, CommandError> {
+    let enabled = get_integration_enabled(state.clone()).await?;
+    if !enabled {
+        return Err(CommandError {
+            message: "Integração Bling está desativada (OFF).".to_string(),
+        });
+    }
+
+    state.bling_service.fetch_accounts().await.map_err(|e| CommandError {
+        message: e,
+    })
+}

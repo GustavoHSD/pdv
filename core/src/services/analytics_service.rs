@@ -11,23 +11,35 @@ impl AnalyticsService {
         Self { dashboard_repo }
     }
 
-    pub async fn get_dashboard_summary(&self) -> Result<DashboardSummaryDto, String> {
+    pub async fn get_dashboard_summary(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<DashboardSummaryDto, String> {
         self.dashboard_repo
-            .get_summary()
+            .get_summary(start_date, end_date)
             .await
             .map_err(|e| format!("Failed to get dashboard summary: {}", e))
     }
 
-    pub async fn get_hourly_analytics(&self) -> Result<Vec<HourlySalesDto>, String> {
+    pub async fn get_hourly_analytics(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<Vec<HourlySalesDto>, String> {
         self.dashboard_repo
-            .get_hourly_sales()
+            .get_hourly_sales(start_date, end_date)
             .await
             .map_err(|e| format!("Failed to get hourly analytics: {}", e))
     }
 
-    pub async fn get_top_products(&self) -> Result<Vec<TopProductDto>, String> {
+    pub async fn get_top_products(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<Vec<TopProductDto>, String> {
         self.dashboard_repo
-            .get_top_products()
+            .get_top_products(start_date, end_date)
             .await
             .map_err(|e| format!("Failed to get top products: {}", e))
     }

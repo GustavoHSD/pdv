@@ -187,7 +187,7 @@ async fn test_dashboard_analytics_reporting() {
     checkout.process_sale(&[item2], None).await.expect("Checkout 2 failed");
 
     // Retrieve analytics summary
-    let summary = dash_repo.get_summary().await.expect("Get summary failed");
+    let summary = dash_repo.get_summary(None, None).await.expect("Get summary failed");
     assert_eq!(summary.today_revenue, 3500); // 3 * 1000 + 1 * 500
     assert_eq!(summary.today_transactions, 2);
     assert_eq!(summary.today_aov, 1750); // 3500 / 2
@@ -195,11 +195,11 @@ async fn test_dashboard_analytics_reporting() {
     assert_eq!(summary.unregistered_ratio, 0.25);
 
     // Retrieve hourly sales
-    let hourly = dash_repo.get_hourly_sales().await.expect("Get hourly sales failed");
+    let hourly = dash_repo.get_hourly_sales(None, None).await.expect("Get hourly sales failed");
     assert!(!hourly.is_empty());
     
     // Retrieve top products
-    let top = dash_repo.get_top_products().await.expect("Get top products failed");
+    let top = dash_repo.get_top_products(None, None).await.expect("Get top products failed");
     assert_eq!(top.len(), 2);
     
     // Top product should be "Dashboard Tool Item" with quantity 3

@@ -7,6 +7,7 @@
     "core:default",
     "opener:default",
     "deep-link:default",
-    "log:default"
+    "log:default",
+    "core:app:default"
   ]
 }

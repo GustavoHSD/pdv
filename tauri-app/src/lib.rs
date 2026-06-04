@@ -24,6 +24,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_app::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -117,6 +118,9 @@ pub fn run() {
             commands::catalog_commands::get_setting,
             commands::catalog_commands::set_setting,
             commands::catalog_commands::exchange_bling_code,
+            commands::catalog_commands::fetch_bling_payment_methods,
+            commands::catalog_commands::fetch_bling_categories,
+            commands::catalog_commands::fetch_bling_accounts,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

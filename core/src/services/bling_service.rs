@@ -26,16 +26,62 @@ struct BlingProductResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct BlingContactIdPayload {
+pub struct BlingPaymentMethod {
+    pub id: i64,
+    pub descricao: String,
+    pub situacao: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingPaymentMethodResponse {
+    pub data: Option<Vec<BlingPaymentMethod>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlingCategory {
+    pub id: i64,
+    pub descricao: String,
+    pub tipo: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingCategoryResponse {
+    pub data: Option<Vec<BlingCategory>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlingAccount {
+    pub id: i64,
+    pub descricao: String,
+    pub tipo: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingAccountResponse {
+    pub data: Option<Vec<BlingAccount>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingIdPayload {
     pub id: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct BlingFinancialPayload {
-    pub vencimento: String,
+struct BlingCaixaPayload {
+    pub data: String,
     pub valor: f64,
-    pub contato: BlingContactIdPayload,
-    pub historico: String,
+    #[serde(rename = "debCred")]
+    pub deb_cred: String,
+    pub competencia: String,
+    pub observacoes: String,
+    #[serde(rename = "idContaContabil")]
+    pub id_conta_contabil: i64,
+    #[serde(rename = "contaFinanceira", skip_serializing_if = "Option::is_none")]
+    pub conta_financeira: Option<BlingIdPayload>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub categoria: Option<BlingIdPayload>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contato: Option<BlingIdPayload>,
 }
 
 pub struct BlingService {
@@ -375,67 +421,44 @@ impl BlingService {
             return Ok((0, 0));
         }
 
-        // Consolidate metrics
-        let mut total_amount_cents = 0;
-        let mut sale_ids = Vec::new();
+        let mut total_synced_sales = 0;
+        let mut total_synced_amount = 0;
 
-        for (sale, _) in &pending {
-            total_amount_cents += sale.total_amount;
-            sale_ids.push(sale.id.clone());
-        }
-
-        let total_amount_decimal = (total_amount_cents as f64) / 100.0;
-        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-
-        let contact_id = self.get_or_create_contact_id("Consolidado Vendas POS", &access_token).await?;
-
-        let payload = BlingFinancialPayload {
-            vencimento: today.clone(),
-            valor: total_amount_decimal,
-            contato: BlingContactIdPayload {
-                id: contact_id,
-            },
-            historico: format!("Consolidado Vendas POS - {}", today),
-        };
-
-        // Post to Bling's financial ledger (e.g. /contas/receber)
-        let url = format!("{}/contas/receber", self.api_url);
-        let response = self
-            .client
-            .post(&url)
-            .bearer_auth(&access_token)
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|e| format!("HTTP request failed: {}", e))?;
-
-        if !response.status().is_success() {
-            // If synchronization fails, mark all pending sales as Failed so they are visible
-            for sale_id in &sale_ids {
-                let _ = self.sale_repo.mark_as_failed(sale_id).await;
+        let mut is_first = true;
+        for (sale, _) in pending {
+            if !is_first {
+                log::info!("[Bling] Espaçando requisições com delay de 2 segundos para evitar limites do Bling...");
+                tokio::time::sleep(tokio::time::Duration::from_millis(2000)).await;
             }
-            let status = response.status();
-            let body_text = response.text().await.unwrap_or_default();
-            return Err(format!(
-                "Bling API returned error status: {}. Details: {}",
-                status, body_text
-            ));
+            is_first = false;
+
+            match self.push_single_sale_internal(&sale.id, &access_token).await {
+                Ok(amount_cents) => {
+                    total_synced_sales += 1;
+                    total_synced_amount += amount_cents;
+                }
+                Err(err) => {
+                    log::error!("Failed to sync sale {}: {}", sale.id, err);
+                    return Err(format!("Falha ao sincronizar venda {}: {}", sale.id, err));
+                }
+            }
         }
 
-        // On success, flag local logs as synchronized
-        self.sale_repo
-            .mark_as_synchronized(&sale_ids)
-            .await
-            .map_err(|e| format!("Failed to update local sales sync status: {}", e))?;
-
-        Ok((sale_ids.len(), total_amount_cents))
+        Ok((total_synced_sales, total_synced_amount))
     }
 
     pub async fn push_single_sale(&self, sale_id: &str) -> Result<i64, String> {
         let access_token = self.get_valid_access_token().await?;
+        self.push_single_sale_internal(sale_id, &access_token).await
+    }
 
-        // Query the sale amount and date directly
-        let row_opt = sqlx::query("SELECT total_amount, created_at FROM sales WHERE id = ?")
+    pub(crate) async fn push_single_sale_internal(
+        &self,
+        sale_id: &str,
+        access_token: &str,
+    ) -> Result<i64, String> {
+        // Query the sale amount, date and payment method directly
+        let row_opt = sqlx::query("SELECT total_amount, created_at, payment_method FROM sales WHERE id = ?")
             .bind(sale_id)
             .fetch_optional(&self.pool)
             .await
@@ -449,27 +472,101 @@ impl BlingService {
         use sqlx::Row;
         let total_amount_cents: i64 = row.get("total_amount");
         let created_at: chrono::NaiveDateTime = row.get("created_at");
+        let payment_method: Option<String> = row.get("payment_method");
 
         let total_amount_decimal = (total_amount_cents as f64) / 100.0;
         let date_str = created_at.format("%Y-%m-%d").to_string();
 
-        let contact_id = self.get_or_create_contact_id("Cliente POS", &access_token).await?;
+        let contact_id = self.get_or_create_contact_id("PDV Fuso", access_token).await?;
 
-        let payload = BlingFinancialPayload {
-            vencimento: date_str.clone(),
-            valor: total_amount_decimal,
-            contato: BlingContactIdPayload {
-                id: contact_id,
-            },
-            historico: format!("Venda POS - ID {}", &sale_id[..std::cmp::min(8, sale_id.len())]),
+        // Load mapping settings
+        let categoria_id = self.get_setting_int("bling_categoria_id").await;
+
+        // Resolve portador: check if a specific portador is mapped for this payment method, otherwise fall back to the default portador
+        let portador_id = if let Some(ref pm) = payment_method {
+            let setting_key = format!("bling_portador_{}", pm.to_lowercase());
+            if let Some(specific) = self.get_setting_int(&setting_key).await {
+                Some(specific)
+            } else {
+                self.get_setting_int("bling_portador_id").await
+            }
+        } else {
+            self.get_setting_int("bling_portador_id").await
         };
 
-        // Post to Bling's financial ledger (e.g. /contas/receber)
-        let url = format!("{}/contas/receber", self.api_url);
+        let p_id = match portador_id {
+            Some(id) => id,
+            None => return Err("Não foi possível sincronizar: Portador (Caixa/Banco) padrão não está configurado nas Configurações.".to_string()),
+        };
+
+        // Query product names in this sale
+        let items = sqlx::query(
+            "SELECT COALESCE(p.name, si.custom_name) as name, si.quantity 
+             FROM sale_items si 
+             LEFT JOIN products p ON si.product_id = p.id 
+             WHERE si.sale_id = ?"
+        )
+        .bind(sale_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| format!("Failed to fetch sale items: {}", e))?;
+
+        let mut product_names = Vec::new();
+        for item in items {
+            let name: String = item.get("name");
+            let qty: i64 = item.get("quantity");
+            if qty > 1 {
+                product_names.push(format!("{} (x{})", name, qty));
+            } else {
+                product_names.push(name);
+            }
+        }
+        let nome_produto = product_names.join(", ");
+
+        // Format price in pt-BR
+        let price_integer = total_amount_cents / 100;
+        let price_cents = total_amount_cents % 100;
+        let preco_str = format!("R$ {},{:02}", price_integer, price_cents);
+
+        // Format payment method in pt-BR
+        let forma_pagamento = match payment_method.as_deref() {
+            Some("dinheiro") => "Dinheiro",
+            Some("pix") => "Pix",
+            Some("credito") => "Crédito",
+            Some("debito") => "Débito",
+            Some(other) => other,
+            None => "Outros",
+        };
+
+        // Format date and time in pt-BR (UTC to local/BRT)
+        use chrono::TimeZone;
+        let utc_datetime = chrono::Utc.from_utc_datetime(&created_at);
+        let local_datetime = utc_datetime.with_timezone(&chrono::Local);
+        let date_time_str = local_datetime.format("%d/%m/%Y %H:%M:%S").to_string();
+
+        let observacoes = format!(
+            "Venda Loja - {} {} {} {}",
+            nome_produto, preco_str, forma_pagamento, date_time_str
+        );
+
+        let payload = BlingCaixaPayload {
+            data: date_str.clone(),
+            valor: total_amount_decimal,
+            deb_cred: "C".to_string(),
+            competencia: date_str.clone(),
+            observacoes,
+            id_conta_contabil: p_id,
+            conta_financeira: Some(BlingIdPayload { id: p_id }),
+            categoria: categoria_id.map(|id| BlingIdPayload { id }),
+            contato: Some(BlingIdPayload { id: contact_id }),
+        };
+
+        // Post directly to Bling's Caixa e Bancos ledger (/caixas)
+        let url = format!("{}/caixas", self.api_url);
         let response = self
             .client
             .post(&url)
-            .bearer_auth(&access_token)
+            .bearer_auth(access_token)
             .json(&payload)
             .send()
             .await
@@ -581,4 +678,200 @@ impl BlingService {
 
         Ok(contact_id)
     }
+
+    async fn get_setting_int(&self, key: &str) -> Option<i64> {
+        let row_opt = sqlx::query("SELECT value FROM settings WHERE key = ?")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await
+            .ok()??;
+        use sqlx::Row;
+        let val: String = row_opt.get(0);
+        val.trim().parse::<i64>().ok()
+    }
+
+    pub async fn fetch_payment_methods(&self) -> Result<Vec<BlingPaymentMethod>, String> {
+        log::info!("Iniciando busca de formas de pagamento no Bling...");
+        let access_token = match self.get_valid_access_token().await {
+            Ok(token) => token,
+            Err(e) => {
+                log::error!("[Bling] Falha ao obter token de acesso válido para formas de pagamento: {}", e);
+                return Err(e);
+            }
+        };
+
+        let url = format!("{}/formas-pagamentos", self.api_url);
+        log::info!("[Bling] Enviando requisição GET para {} com query [(\"situacao\", \"1\")]", url);
+
+        let response = match self.client.get(&url)
+            .bearer_auth(&access_token)
+            .query(&[("situacao", "1")])
+            .send()
+            .await 
+        {
+            Ok(resp) => resp,
+            Err(e) => {
+                let err_msg = format!("Falha ao requisitar formas de pagamento: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let status = response.status();
+        log::info!("[Bling] Resposta de formas de pagamento recebida. Status HTTP: {}", status);
+
+        let body_text = match response.text().await {
+            Ok(text) => text,
+            Err(e) => {
+                let err_msg = format!("Falha ao ler corpo da resposta de formas de pagamento: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        if !status.is_success() {
+            let err_msg = format!("Erro da API Bling (HTTP {}): {}", status, body_text);
+            log::error!("[Bling] {}", err_msg);
+            return Err(err_msg);
+        }
+
+        log::debug!("[Bling] Corpo retornado (formas de pagamento): {}", body_text);
+
+        let res: BlingPaymentMethodResponse = match serde_json::from_str(&body_text) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                let err_msg = format!("Erro ao analisar JSON de formas de pagamento: {}. Corpo: {}", e, body_text);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let methods = res.data.unwrap_or_default();
+        log::info!("[Bling] Busca de formas de pagamento concluída com sucesso. Retornadas {} opções.", methods.len());
+        Ok(methods)
+    }
+
+    pub async fn fetch_categories(&self) -> Result<Vec<BlingCategory>, String> {
+        log::info!("Iniciando busca de categorias no Bling...");
+        let access_token = match self.get_valid_access_token().await {
+            Ok(token) => token,
+            Err(e) => {
+                log::error!("[Bling] Falha ao obter token de acesso válido para categorias: {}", e);
+                return Err(e);
+            }
+        };
+
+        let url = format!("{}/categorias/receitas-despesas", self.api_url);
+        log::info!("[Bling] Enviando requisição GET para {} com query [(\"situacao\", \"1\"), (\"tipo\", \"2\")]", url);
+
+        let response = match self.client.get(&url)
+            .bearer_auth(&access_token)
+            .query(&[("situacao", "1"), ("tipo", "2")])
+            .send()
+            .await 
+        {
+            Ok(resp) => resp,
+            Err(e) => {
+                let err_msg = format!("Falha ao requisitar categorias: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let status = response.status();
+        log::info!("[Bling] Resposta de categorias recebida. Status HTTP: {}", status);
+
+        let body_text = match response.text().await {
+            Ok(text) => text,
+            Err(e) => {
+                let err_msg = format!("Falha ao ler corpo da resposta de categorias: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        if !status.is_success() {
+            let err_msg = format!("Erro da API Bling (HTTP {}): {}", status, body_text);
+            log::error!("[Bling] {}", err_msg);
+            return Err(err_msg);
+        }
+
+        log::debug!("[Bling] Corpo retornado (categorias): {}", body_text);
+
+        let res: BlingCategoryResponse = match serde_json::from_str(&body_text) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                let err_msg = format!("Erro ao analisar JSON de categorias: {}. Corpo: {}", e, body_text);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let categories = res.data.unwrap_or_default();
+        log::info!("[Bling] Busca de categorias concluída com sucesso. Retornadas {} opções.", categories.len());
+        Ok(categories)
+    }
+
+    pub async fn fetch_accounts(&self) -> Result<Vec<BlingAccount>, String> {
+        log::info!("Iniciando busca de contas financeiras (contas contábeis) no Bling...");
+        let access_token = match self.get_valid_access_token().await {
+            Ok(token) => token,
+            Err(e) => {
+                log::error!("[Bling] Falha ao obter token de acesso válido para contas financeiras: {}", e);
+                return Err(e);
+            }
+        };
+
+        let url = format!("{}/contas-contabeis", self.api_url);
+        log::info!("[Bling] Enviando requisição GET para {} com query [(\"situacoes[]\", \"1\")]", url);
+
+        let response = match self.client.get(&url)
+            .bearer_auth(&access_token)
+            .query(&[("situacoes[]", "1")])
+            .send()
+            .await 
+        {
+            Ok(resp) => resp,
+            Err(e) => {
+                let err_msg = format!("Falha ao requisitar contas financeiras: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let status = response.status();
+        log::info!("[Bling] Resposta de contas financeiras recebida. Status HTTP: {}", status);
+
+        let body_text = match response.text().await {
+            Ok(text) => text,
+            Err(e) => {
+                let err_msg = format!("Falha ao ler corpo da resposta de contas financeiras: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        if !status.is_success() {
+            let err_msg = format!("Erro da API Bling (HTTP {}): {}", status, body_text);
+            log::error!("[Bling] {}", err_msg);
+            return Err(err_msg);
+        }
+
+        log::debug!("[Bling] Corpo retornado (contas financeiras): {}", body_text);
+
+        let res: BlingAccountResponse = match serde_json::from_str(&body_text) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                let err_msg = format!("Erro ao analisar JSON de contas financeiras: {}. Corpo: {}", e, body_text);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let accounts = res.data.unwrap_or_default();
+        log::info!("[Bling] Busca de contas financeiras concluída com sucesso. Retornadas {} opções.", accounts.len());
+        Ok(accounts)
+    }
 }
+
+

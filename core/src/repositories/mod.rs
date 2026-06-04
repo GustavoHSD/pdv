@@ -35,7 +35,19 @@ pub trait SaleRepository: Send + Sync {
 
 #[async_trait]
 pub trait DashboardRepository: Send + Sync {
-    async fn get_summary(&self) -> Result<DashboardSummaryDto, sqlx::Error>;
-    async fn get_hourly_sales(&self) -> Result<Vec<HourlySalesDto>, sqlx::Error>;
-    async fn get_top_products(&self) -> Result<Vec<TopProductDto>, sqlx::Error>;
+    async fn get_summary(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<DashboardSummaryDto, sqlx::Error>;
+    async fn get_hourly_sales(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<Vec<HourlySalesDto>, sqlx::Error>;
+    async fn get_top_products(
+        &self,
+        start_date: Option<String>,
+        end_date: Option<String>,
+    ) -> Result<Vec<TopProductDto>, sqlx::Error>;
 }
