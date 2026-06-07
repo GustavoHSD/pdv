@@ -1,3 +1,6 @@
+import { createFileRoute } from "@tanstack/react-router";
 import { DashboardView } from "./-ui/DashboardView";
-export default DashboardView;
-export { DashboardView };
+
+export const Route = createFileRoute("/dashboard/")({
+  component: DashboardView,
+});

@@ -1,27 +1,31 @@
-import { ShoppingBag, RefreshCw } from "lucide-react";
-import { useAppContext } from "../../context/AppContext";
-import { ProductGrid } from "./-ui/ProductGrid";
-import { CartPanel } from "./-ui/CartPanel";
-import { SalesHistory } from "./-ui/SalesHistory";
+import { useAppContext } from "@/context/AppContext";
+import { createFileRoute } from "@tanstack/react-router";
+import { ProductGrid } from "./pos/-ui/ProductGrid";
+import { RefreshCw, ShoppingBag } from "lucide-react";
+import { CartPanel } from "./pos/-ui/CartPanel";
+import { SalesHistory } from "./pos/-ui/SalesHistory";
+import { useState } from "react";
+
+export const Route = createFileRoute("/")({
+  component: POSView,
+});
+
+type PosTab = "cart" | "history";
 
 export function POSView() {
   const {
-    posRightTab,
-    setPosRightTab,
     cartTotals,
     todaysSales,
   } = useAppContext();
 
+  const [posRightTab, setPosRightTab] = useState<PosTab>("cart");
+
   return (
-    /* POS Layout: Left (Interaction & Search results) and Right (Cart & Checkout) */
     <div className="flex-1 flex overflow-hidden">
-      {/* Left Panel: Product Search & Virtualized Grid */}
       <ProductGrid />
 
-      {/* Right Panel: Transaction Table & Cart Matrix / History */}
       <div className="w-1/2 flex flex-col bg-[#1c1d1d]/60 border-l border-white/5">
         
-        {/* Tab Switcher for Right Panel */}
         <div className="flex border-b border-white/5 bg-[#181919]/45 p-2.5 gap-2.5">
           <button
             onClick={() => setPosRightTab("cart")}
@@ -53,4 +57,3 @@ export function POSView() {
   );
 }
 
-export default POSView;

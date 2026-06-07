@@ -37,16 +37,18 @@ export async function processSale(items: SaleItemInput[], paymentMethod: string 
   return invoke<void>("process_sale", { items, paymentMethod });
 }
 
+export type SyncMode = 'caixa' | 'contas_receber';
+
 export async function triggerBlingProductsSync(): Promise<BlingSyncSummary> {
   return invoke<BlingSyncSummary>("trigger_bling_products_sync");
 }
 
-export async function triggerBlingSalesSync(): Promise<BlingSyncSummary> {
-  return invoke<BlingSyncSummary>("trigger_bling_sales_sync");
+export async function triggerBlingSalesSync(saleIds: string[] | null, syncMode: SyncMode): Promise<BlingSyncSummary> {
+  return invoke<BlingSyncSummary>("trigger_bling_sales_sync", { saleIds, syncMode });
 }
 
-export async function triggerSingleSaleSync(saleId: string): Promise<BlingSyncSummary> {
-  return invoke<BlingSyncSummary>("trigger_single_sale_sync", { saleId });
+export async function triggerSingleSaleSync(saleId: string, syncMode?: SyncMode): Promise<BlingSyncSummary> {
+  return invoke<BlingSyncSummary>("trigger_single_sale_sync", { saleId, syncMode });
 }
 
 export interface DashboardSummaryDto {
@@ -160,6 +162,10 @@ export async function getTodaysSales(): Promise<SaleWithItems[]> {
   return invoke<SaleWithItems[]>("get_todays_sales");
 }
 
+export async function getPendingSales(): Promise<SaleWithItems[]> {
+  return invoke<SaleWithItems[]>("get_pending_sales");
+}
+
 export async function getSetting(key: string): Promise<string> {
   return invoke<string>("get_setting", { key });
 }
@@ -200,4 +206,8 @@ export async function fetchBlingCategories(): Promise<BlingCategory[]> {
 
 export async function fetchBlingAccounts(): Promise<BlingAccount[]> {
   return invoke<BlingAccount[]>("fetch_bling_accounts");
+}
+
+export async function deleteSale(saleId: string): Promise<void> {
+  return invoke<void>("delete_sale", { saleId });
 }

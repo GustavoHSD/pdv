@@ -84,6 +84,20 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     .execute(&mut *tx)
     .await?;
 
+    // Create sale_syncs table
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS sale_syncs (
+            id TEXT PRIMARY KEY NOT NULL,
+            sale_id TEXT NOT NULL,
+            sync_type TEXT CHECK(sync_type IN ('caixa', 'contas_receber')) NOT NULL,
+            bling_id TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+            FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE
+        );"
+    )
+    .execute(&mut *tx)
+    .await?;
+
     sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('bling_integration_enabled', '1');")
         .execute(&mut *tx)
         .await?;
@@ -102,6 +116,10 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .await?;
 
     sqlx::query("CREATE INDEX IF NOT EXISTS idx_sale_items_dash ON sale_items(product_id, quantity, subtotal);")
+        .execute(&mut *tx)
+        .await?;
+
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sale_syncs_sale_id ON sale_syncs(sale_id);")
         .execute(&mut *tx)
         .await?;
 

@@ -14,7 +14,9 @@ import {
   Share2,
   Copy,
   Check,
-  Sparkles
+  Sparkles,
+  AlertTriangle,
+  Loader2
 } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { onOpenUrl, getCurrent } from "@tauri-apps/plugin-deep-link";
@@ -28,6 +30,7 @@ import {
   triggerBlingSalesSync,
   triggerSingleSaleSync,
   getTodaysSales,
+  getPendingSales,
   getIntegrationEnabled,
   setIntegrationEnabled,
   getSetting,
@@ -47,7 +50,9 @@ import {
   triggerBlingCatalogPull,
   DashboardSummaryDto,
   HourlySalesDto,
-  TopProductDto
+  TopProductDto,
+  SaleWithItems,
+  SyncMode
 } from "../lib/tauri";
 
 import { AppContext } from "../context/AppContext";
@@ -80,18 +85,6 @@ export function RootLayout() {
   // Credit Card Installments selection (1x, 2x, 3x)
   const [creditCardInstallments, setCreditCardInstallments] = useState<1 | 2 | 3>(1);
   const [selectedCardBrand, setSelectedCardBrand] = useState<"mastercard" | "visa" | "elo" | "hipercard" | "outros">("mastercard");
-
-  // PIX Settings States
-  const [configPixKey, setConfigPixKey] = useState("");
-  const [configPixName, setConfigPixName] = useState("FUSO FERRAMENTAS");
-  const [configPixCity, setConfigPixCity] = useState("CURITIBA");
-
-  const [configBlingClientId, setConfigBlingClientId] = useState("");
-  const [configBlingClientSecret, setConfigBlingClientSecret] = useState("");
-  const [configBlingRedirectUri, setConfigBlingRedirectUri] = useState("http://localhost");
-  const [configBlingAuthCode, setConfigBlingAuthCode] = useState("");
-  const [isBlingAuthCodeGlow, setIsBlingAuthCodeGlow] = useState(false);
-
   // Catalog Table State
   const [catalogSearch, setCatalogSearch] = useState("");
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -134,6 +127,13 @@ export function RootLayout() {
   const [syncSummary, setSyncSummary] = useState<any>(null);
   const [syncSummaryType, setSyncSummaryType] = useState<"products" | "sales" | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  
+  // Sales sync confirmation dialog states
+  const [showSyncSalesConfirmModal, setShowSyncSalesConfirmModal] = useState(false);
+  const [pendingSales, setPendingSales] = useState<SaleWithItems[]>([]);
+  const [selectedSaleIds, setSelectedSaleIds] = useState<Set<string>>(new Set());
+  const [isLoadingPendingSales, setIsLoadingPendingSales] = useState(false);
+  const [syncMode, setSyncMode] = useState<SyncMode>("caixa");
   
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorModalTitle, setErrorModalTitle] = useState("");
@@ -253,25 +253,6 @@ export function RootLayout() {
       showToast(err.message || "Erro ao alterar configuração da integração", "error");
     }
   });
-
-  // Query Bling Client ID setting
-  const { data: dbBlingClientId = "" } = useQuery({
-    queryKey: ["bling-client-id-setting"],
-    queryFn: () => getSetting("bling_client_id"),
-  });
-
-  // Query Bling Client Secret setting
-  const { data: dbBlingClientSecret = "" } = useQuery({
-    queryKey: ["bling-client-secret-setting"],
-    queryFn: () => getSetting("bling_client_secret"),
-  });
-
-  // Query Bling Redirect URI setting
-  const { data: dbBlingRedirectUri = "http://localhost" } = useQuery({
-    queryKey: ["bling-redirect-uri-setting"],
-    queryFn: () => getSetting("bling_redirect_uri"),
-  });
-
   // Query PIX settings
   const { data: dbPixKey = "" } = useQuery({
     queryKey: ["pix-key-setting"],
@@ -335,7 +316,6 @@ export function RootLayout() {
     },
     onSuccess: () => {
       showToast("Configurações salvas com sucesso!");
-      setConfigBlingAuthCode("");
       queryClient.invalidateQueries({ queryKey: ["bling-client-id-setting"] });
       queryClient.invalidateQueries({ queryKey: ["bling-client-secret-setting"] });
       queryClient.invalidateQueries({ queryKey: ["bling-redirect-uri-setting"] });
@@ -349,43 +329,6 @@ export function RootLayout() {
       showToast(err.message || "Falha ao salvar configurações", "error");
     }
   });
-
-  // Sync settings database values to local view states
-  useEffect(() => {
-    if (dbBlingClientId) {
-      setConfigBlingClientId(dbBlingClientId);
-    }
-  }, [dbBlingClientId]);
-
-  useEffect(() => {
-    if (dbBlingClientSecret) {
-      setConfigBlingClientSecret(dbBlingClientSecret);
-    }
-  }, [dbBlingClientSecret]);
-
-  useEffect(() => {
-    if (dbBlingRedirectUri) {
-      setConfigBlingRedirectUri(dbBlingRedirectUri);
-    }
-  }, [dbBlingRedirectUri]);
-
-  useEffect(() => {
-    if (dbPixKey) {
-      setConfigPixKey(dbPixKey);
-    }
-  }, [dbPixKey]);
-
-  useEffect(() => {
-    if (dbPixName) {
-      setConfigPixName(dbPixName);
-    }
-  }, [dbPixName]);
-
-  useEffect(() => {
-    if (dbPixCity) {
-      setConfigPixCity(dbPixCity);
-    }
-  }, [dbPixCity]);
 
   // Toggle Status Mutation
   const toggleStatusMutation = useMutation({
@@ -474,34 +417,6 @@ export function RootLayout() {
     };
   }, [queryClient]);
 
-  // Keep latest settings in a Ref to prevent re-subscribing the deep link listener on keystrokes
-  const latestSettingsRef = useRef({
-    clientId: configBlingClientId,
-    clientSecret: configBlingClientSecret,
-    redirectUri: configBlingRedirectUri,
-    pixKey: configPixKey,
-    pixName: configPixName,
-    pixCity: configPixCity,
-  });
-
-  useEffect(() => {
-    latestSettingsRef.current = {
-      clientId: configBlingClientId,
-      clientSecret: configBlingClientSecret,
-      redirectUri: configBlingRedirectUri,
-      pixKey: configPixKey,
-      pixName: configPixName,
-      pixCity: configPixCity,
-    };
-  }, [
-    configBlingClientId,
-    configBlingClientSecret,
-    configBlingRedirectUri,
-    configPixKey,
-    configPixName,
-    configPixCity,
-  ]);
-
   // Ref to track if the initial launch deep link has already been processed
   const initialLinkProcessedRef = useRef(false);
 
@@ -516,9 +431,7 @@ export function RootLayout() {
           if (urlObj.protocol === "pdv:" && urlObj.host === "oauth-callback") {
             const code = urlObj.searchParams.get("code");
             if (code) {
-              setConfigBlingAuthCode(code);
-              setIsBlingAuthCodeGlow(true);
-              router.navigate({ to: '/settings' });
+              router.navigate({ to: '/settings', search: { code } });
             }
           }
         } catch (err) {
@@ -879,24 +792,16 @@ export function RootLayout() {
   };
 
   // Perform checkout transaction
+  // Perform checkout transaction
   const checkoutMutation = useMutation({
-    mutationFn: async (payloadData: { paymentMethod: string; surchargeCents: number; brand: string; rate: number }) => {
-      const { paymentMethod, surchargeCents, brand, rate } = payloadData;
+    mutationFn: async (payloadData: { paymentMethod: string }) => {
+      const { paymentMethod } = payloadData;
       const payload: SaleItemInput[] = cart.map((item) => ({
         product_id: item.product ? item.product.id : null,
         custom_name: item.product ? null : item.customName || "Produto Avulso",
         quantity: item.quantity,
         unit_price: item.price,
       }));
-
-      if (surchargeCents > 0) {
-        payload.push({
-          product_id: null,
-          custom_name: `Taxa Maquininha (${brand.toUpperCase()} ${rate}%)`,
-          quantity: 1,
-          unit_price: surchargeCents,
-        });
-      }
 
       await processSale(payload, paymentMethod);
     },
@@ -919,25 +824,13 @@ export function RootLayout() {
 
   const handleFinalizeCheckout = () => {
     const pMethod = selectedPaymentMethod === "credito" 
-      ? `credito_${creditCardInstallments}x` 
+      ? `credito_${creditCardInstallments}x_${selectedCardBrand}` 
+      : selectedPaymentMethod === "debito"
+      ? `debito_${selectedCardBrand}`
       : selectedPaymentMethod;
-    
-    let feePercent = 0;
-    if (selectedPaymentMethod === "debito" || selectedPaymentMethod === "credito") {
-      const feeKey = selectedPaymentMethod === "debito"
-        ? `fee_debito_${selectedCardBrand}`
-        : `fee_credito_${creditCardInstallments}x_${selectedCardBrand}`;
-      feePercent = cardFeesSettings[feeKey] || 0;
-    }
-    const surchargeCents = feePercent > 0 
-      ? Math.round(cartTotals.totalAmount * (feePercent / 100))
-      : 0;
 
     checkoutMutation.mutate({
       paymentMethod: pMethod,
-      surchargeCents,
-      brand: selectedCardBrand,
-      rate: feePercent
     });
   };
 
@@ -995,10 +888,49 @@ export function RootLayout() {
 
   // Trigger ERP Bling Sales Synchronization
   const handleSyncSales = async () => {
-    setIsSyncing(true);
-    showToast("Sincronizando vendas com Bling ERP...", "info");
+    setShowSyncSalesConfirmModal(true);
+    setIsLoadingPendingSales(true);
+    setSyncMode("caixa"); // default mode
     try {
-      const res = await triggerBlingSalesSync();
+      const sales = await getPendingSales();
+      setPendingSales(sales);
+      
+      // Auto-check sales of today
+      const today = new Date();
+      const todaySalesIds = sales
+        .filter(saleWithItems => {
+          if (!saleWithItems.sale.created_at) return false;
+          const saleDate = new Date(saleWithItems.sale.created_at + "Z");
+          return (
+            saleDate.getFullYear() === today.getFullYear() &&
+            saleDate.getMonth() === today.getMonth() &&
+            saleDate.getDate() === today.getDate()
+          );
+        })
+        .map(saleWithItems => saleWithItems.sale.id);
+      
+      setSelectedSaleIds(new Set(todaySalesIds));
+    } catch (err: any) {
+      showToast("Erro ao carregar vendas pendentes", "error", err.message || String(err));
+      setShowSyncSalesConfirmModal(false);
+    } finally {
+      setIsLoadingPendingSales(false);
+    }
+  };
+
+  // Execute actual sales sync with selected sale IDs and sync mode
+  const executeSyncSales = async () => {
+    if (selectedSaleIds.size === 0) {
+      showToast("Nenhuma venda selecionada para sincronização.", "error");
+      return;
+    }
+    
+    setIsSyncing(true);
+    setShowSyncSalesConfirmModal(false);
+    showToast(`Sincronizando ${selectedSaleIds.size} venda(s) com Bling ERP (${syncMode === "caixa" ? "Fluxo de Caixa" : "Contas a Receber"})...`, "info");
+    
+    try {
+      const res = await triggerBlingSalesSync(Array.from(selectedSaleIds), syncMode);
       setSyncSummary(res);
       setSyncSummaryType("sales");
       setShowSyncSummaryModal(true);
@@ -1009,6 +941,98 @@ export function RootLayout() {
       showToast("Erro ao sincronizar vendas", "error", err.message || String(err));
     } finally {
       setIsSyncing(false);
+    }
+  };
+
+  const handleCheckboxToggle = (saleId: string) => {
+    setSelectedSaleIds(prev => {
+      const next = new Set(prev);
+      if (next.has(saleId)) {
+        next.delete(saleId);
+      } else {
+        next.add(saleId);
+      }
+      return next;
+    });
+  };
+
+  const hasPreviousDaysSelected = useMemo(() => {
+    return Array.from(selectedSaleIds).some(id => {
+      const saleWithItems = pendingSales.find(s => s.sale.id === id);
+      if (!saleWithItems?.sale.created_at) return false;
+      
+      const date = new Date(saleWithItems.sale.created_at + "Z");
+      const today = new Date();
+      return (
+        date.getFullYear() !== today.getFullYear() ||
+        date.getMonth() !== today.getMonth() ||
+        date.getDate() !== today.getDate()
+      );
+    });
+  }, [selectedSaleIds, pendingSales]);
+
+  const toggleSelectAll = () => {
+    if (selectedSaleIds.size === pendingSales.length) {
+      setSelectedSaleIds(new Set());
+    } else {
+      setSelectedSaleIds(new Set(pendingSales.map(s => s.sale.id)));
+    }
+  };
+
+  const toggleSelectToday = () => {
+    const today = new Date();
+    const todaySalesIds = pendingSales
+      .filter(saleWithItems => {
+        if (!saleWithItems.sale.created_at) return false;
+        const saleDate = new Date(saleWithItems.sale.created_at + "Z");
+        return (
+          saleDate.getFullYear() === today.getFullYear() &&
+          saleDate.getMonth() === today.getMonth() &&
+          saleDate.getDate() === today.getDate()
+        );
+      })
+      .map(saleWithItems => saleWithItems.sale.id);
+
+    // If all today's sales are checked, clear them. Otherwise, check all of them.
+    const allTodaySelected = todaySalesIds.every(id => selectedSaleIds.has(id));
+    const newSelected = new Set(selectedSaleIds);
+    if (allTodaySelected) {
+      todaySalesIds.forEach(id => newSelected.delete(id));
+    } else {
+      todaySalesIds.forEach(id => newSelected.add(id));
+    }
+    setSelectedSaleIds(newSelected);
+  };
+
+  const getPeriodBadge = (createdAt: string | null) => {
+    if (!createdAt) return null;
+    const date = new Date(createdAt + "Z");
+    const today = new Date();
+    
+    const dateOnly = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    
+    const diffTime = todayOnly.getTime() - dateOnly.getTime();
+    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays <= 0) {
+      return (
+        <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          Hoje
+        </span>
+      );
+    } else if (diffDays === 1) {
+      return (
+        <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          Ontem
+        </span>
+      );
+    } else {
+      return (
+        <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20">
+          {diffDays} dias atrás
+        </span>
+      );
     }
   };
 
@@ -1053,22 +1077,6 @@ export function RootLayout() {
     setExpandedSales,
     creditCardInstallments,
     setCreditCardInstallments,
-    configPixKey,
-    setConfigPixKey,
-    configPixName,
-    setConfigPixName,
-    configPixCity,
-    setConfigPixCity,
-    configBlingClientId,
-    setConfigBlingClientId,
-    configBlingClientSecret,
-    setConfigBlingClientSecret,
-    configBlingRedirectUri,
-    setConfigBlingRedirectUri,
-    configBlingAuthCode,
-    setConfigBlingAuthCode,
-    isBlingAuthCodeGlow,
-    setIsBlingAuthCodeGlow,
     isSidebarCollapsed,
     setIsSidebarCollapsed,
     catalogSearch,
@@ -1381,6 +1389,238 @@ export function RootLayout() {
           </div>
         )}
 
+        {/* SELECTIVE SALES SYNC CONFIRMATION MODAL */}
+        {showSyncSalesConfirmModal && (
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="glass-panel w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden border border-white/10 animate-in zoom-in-95 duration-150">
+              {/* Header */}
+              <div className="flex items-center justify-between p-5 border-b border-white/5 bg-white/2">
+                <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                  <Coins className="w-5 h-5 text-emerald-500" />
+                  Sincronizar Vendas com Bling ERP
+                </h3>
+                <button
+                  onClick={() => setShowSyncSalesConfirmModal(false)}
+                  className="text-slate-400 hover:text-white transition-all cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {isLoadingPendingSales ? (
+                /* Loading State */
+                <div className="p-12 flex flex-col items-center justify-center space-y-4">
+                  <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                  <p className="text-sm text-slate-400">Buscando vendas pendentes no banco local...</p>
+                </div>
+              ) : (
+                /* Modal Content */
+                <div className="p-6 space-y-5">
+                  
+                  {/* Sync Mode Option Selection */}
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                      Tipo de Sincronismo (Bling ERP)
+                    </label>
+                    <div className="grid grid-cols-2 gap-4">
+                      {/* Caixa Card */}
+                      <div
+                        onClick={() => setSyncMode("caixa")}
+                        className={`p-4 rounded-xl border transition-all cursor-pointer select-none flex gap-3 items-start ${
+                          syncMode === "caixa"
+                            ? "border-primary bg-primary/5 shadow-md shadow-primary/5"
+                            : "border-white/5 bg-white/2 hover:border-white/10"
+                        }`}
+                      >
+                        <div className={`p-2 rounded-lg shrink-0 ${syncMode === "caixa" ? "bg-primary/20 text-primary" : "bg-white/5 text-slate-400"}`}>
+                          <Coins className="w-5 h-5" />
+                        </div>
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-bold text-slate-200">Fluxo de Caixa (Caixas)</p>
+                          <p className="text-[11px] text-slate-400 leading-normal">
+                            Lança a receita diretamente no caixa como movimentação consolidada.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Contas a Receber Card */}
+                      <div
+                        onClick={() => setSyncMode("contas_receber")}
+                        className={`p-4 rounded-xl border transition-all cursor-pointer select-none flex gap-3 items-start ${
+                          syncMode === "contas_receber"
+                            ? "border-primary bg-primary/5 shadow-md shadow-primary/5"
+                            : "border-white/5 bg-white/2 hover:border-white/10"
+                        }`}
+                      >
+                        <div className={`p-2 rounded-lg shrink-0 ${syncMode === "contas_receber" ? "bg-primary/20 text-primary" : "bg-white/5 text-slate-400"}`}>
+                          <CreditCard className="w-5 h-5" />
+                        </div>
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-bold text-slate-200">Contas a Receber</p>
+                          <p className="text-[11px] text-slate-400 leading-normal">
+                            Gera um lançamento de contas a receber pendente, ideal para faturamento e controle de recebíveis.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Pending Sales Table */}
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center">
+                      <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                        Vendas Pendentes de Sincronização
+                      </label>
+                      {pendingSales.length > 0 && (
+                        <div className="flex gap-3 text-[11px]">
+                          <button
+                            onClick={toggleSelectToday}
+                            className="text-primary hover:underline font-semibold cursor-pointer bg-transparent border-0 p-0"
+                          >
+                            Inverter Seleção de Hoje
+                          </button>
+                          <span className="text-white/10">|</span>
+                          <button
+                            onClick={toggleSelectAll}
+                            className="text-slate-400 hover:text-white font-semibold cursor-pointer bg-transparent border-0 p-0"
+                          >
+                            {selectedSaleIds.size === pendingSales.length ? "Desmarcar Todas" : "Marcar Todas"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {pendingSales.length === 0 ? (
+                      <div className="p-8 border border-dashed border-white/10 rounded-xl text-center">
+                        <CheckCircle2 className="w-8 h-8 text-slate-500 mx-auto mb-2" />
+                        <p className="text-sm text-slate-400 font-medium">Tudo sincronizado!</p>
+                        <p className="text-xs text-slate-500 mt-1">Não há vendas pendentes ou falhas de sincronismo local.</p>
+                      </div>
+                    ) : (
+                      <div className="border border-white/5 rounded-xl overflow-hidden bg-white/1">
+                        <div className="overflow-y-auto max-h-[220px]">
+                          <table className="w-full border-collapse text-left text-xs">
+                            <thead className="bg-white/3 text-slate-400 font-bold uppercase sticky top-0 z-10 border-b border-white/5">
+                              <tr>
+                                <th className="p-3 w-10 text-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={pendingSales.length > 0 && selectedSaleIds.size === pendingSales.length}
+                                    onChange={toggleSelectAll}
+                                    className="rounded border-white/10 bg-white/5 text-primary focus:ring-primary w-4 h-4 cursor-pointer"
+                                  />
+                                </th>
+                                <th className="p-3">Código</th>
+                                <th className="p-3">Data & Hora</th>
+                                <th className="p-3">Período</th>
+                                <th className="p-3">Pagamento</th>
+                                <th className="p-3 text-right">Valor</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5 font-medium text-slate-300">
+                              {pendingSales.map(saleWithItems => {
+                                const { sale } = saleWithItems;
+                                const isChecked = selectedSaleIds.has(sale.id);
+                                const localTime = sale.created_at
+                                  ? new Date(sale.created_at + "Z").toLocaleString("pt-BR", {
+                                      day: "2-digit",
+                                      month: "2-digit",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : "Pendente";
+                                
+                                return (
+                                  <tr
+                                    key={sale.id}
+                                    onClick={() => handleCheckboxToggle(sale.id)}
+                                    className={`hover:bg-white/2 transition-all cursor-pointer ${
+                                      isChecked ? "bg-white/1" : ""
+                                    }`}
+                                  >
+                                    <td className="p-3 text-center" onClick={(e) => e.stopPropagation()}>
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => handleCheckboxToggle(sale.id)}
+                                        className="rounded border-white/10 bg-white/5 text-primary focus:ring-primary w-4 h-4 cursor-pointer"
+                                      />
+                                    </td>
+                                    <td className="p-3 font-mono text-slate-400">
+                                      #{sale.id.slice(0, 8).toUpperCase()}
+                                    </td>
+                                    <td className="p-3 text-slate-400">{localTime}</td>
+                                    <td className="p-3">{getPeriodBadge(sale.created_at)}</td>
+                                    <td className="p-3">
+                                      <span className="capitalize text-slate-400">
+                                        {sale.payment_method === "credito" ? "Crédito" : 
+                                         sale.payment_method === "debito" ? "Débito" : 
+                                         sale.payment_method || "Outros"}
+                                      </span>
+                                    </td>
+                                    <td className="p-3 text-right font-mono text-emerald-400">
+                                      {formatCurrency(sale.total_amount)}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Contextual Warning / Info Banner */}
+                  {selectedSaleIds.size === 0 ? (
+                    <div className="flex gap-2.5 items-start p-3 bg-white/5 border border-white/10 rounded-xl text-xs text-slate-400">
+                      <Info className="w-4 h-4 shrink-0 mt-0.5 text-slate-400" />
+                      <div>
+                        Selecione uma ou mais vendas na tabela acima para liberar a sincronização.
+                      </div>
+                    </div>
+                  ) : hasPreviousDaysSelected ? (
+                    <div className="flex gap-2.5 items-start p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-300">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                      <div>
+                        <span className="font-bold">Atenção:</span> Você selecionou vendas de dias anteriores. Sincronizar dados antigos pode alterar relatórios financeiros de datas passadas no Bling ERP. Certifique-se de que isso é intencional.
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2.5 items-start p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs text-emerald-300">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                      <div>
+                        Apenas vendas do dia de hoje serão enviadas para o Bling ERP. Isso é o recomendado e evita retroatividades indesejadas.
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Footer Buttons */}
+                  <div className="flex gap-3 pt-3 border-t border-white/5">
+                    <button
+                      onClick={() => setShowSyncSalesConfirmModal(false)}
+                      className="flex-1 py-2.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-xs font-semibold transition-all cursor-pointer border border-white/5"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      disabled={selectedSaleIds.size === 0 || isSyncing}
+                      onClick={executeSyncSales}
+                      className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-md shadow-emerald-950/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      {isSyncing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>
+                        Sincronizar Selecionadas ({selectedSaleIds.size})
+                      </span>
+                    </button>
+                  </div>
+
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* SYNC SUMMARY MODAL */}
         {showSyncSummaryModal && syncSummary && (
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -1522,20 +1762,26 @@ export function RootLayout() {
                   const surchargeCents = feePercent > 0 
                     ? Math.round(cartTotals.totalAmount * (feePercent / 100))
                     : 0;
+                  const netAmount = cartTotals.totalAmount - surchargeCents;
 
                   return (
                     <>
                       <div className="flex justify-between items-center bg-white/2 p-4 rounded-xl border border-white/5">
                         <span className="text-sm font-semibold text-slate-400">Total a Pagar</span>
                         <span className="text-2xl font-black text-white font-mono">
-                          {formatCurrency(cartTotals.totalAmount + surchargeCents)}
+                          {formatCurrency(cartTotals.totalAmount)}
                         </span>
                       </div>
 
                       {surchargeCents > 0 && (
                         <div className="flex justify-between items-center bg-amber-500/10 border border-amber-500/20 p-4 rounded-xl text-xs font-semibold animate-in slide-in-from-top-2 duration-150">
-                          <span className="text-amber-400">Taxa do Cartão ({feePercent}%)</span>
-                          <span className="text-amber-400 font-mono">+{formatCurrency(surchargeCents)}</span>
+                          <span className="text-amber-400">Repasse Líquido no Bling</span>
+                          <div className="text-right">
+                            <span className="text-amber-400 font-mono font-bold block">{formatCurrency(netAmount)}</span>
+                            <span className="text-[10px] text-amber-500 font-normal block font-mono">
+                              Taxa de {feePercent}% (-{formatCurrency(surchargeCents)})
+                            </span>
+                          </div>
                         </div>
                       )}
                     </>

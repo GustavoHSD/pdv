@@ -31,6 +31,8 @@ pub trait SaleRepository: Send + Sync {
     async fn mark_as_synchronized(&self, sale_ids: &[String]) -> Result<(), sqlx::Error>;
     async fn mark_as_failed(&self, sale_id: &str) -> Result<(), sqlx::Error>;
     async fn get_todays_sales(&self) -> Result<Vec<(Sale, Vec<SaleItem>)>, sqlx::Error>;
+    async fn delete(&self, id: &str) -> Result<(), sqlx::Error>;
+    async fn save_sync_relation(&self, sale_id: &str, sync_type: &str, bling_id: &str) -> Result<(), sqlx::Error>;
 }
 
 #[async_trait]

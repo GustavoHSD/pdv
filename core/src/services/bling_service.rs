@@ -84,6 +84,34 @@ struct BlingCaixaPayload {
     pub contato: Option<BlingIdPayload>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncMode {
+    Caixa,
+    ContasReceber,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingContasReceberPayload {
+    pub valor: f64,
+    #[serde(rename = "dataEmissao")]
+    pub data_emissao: String,
+    #[serde(rename = "dataVencimento")]
+    pub data_vencimento: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub categoria: Option<BlingIdPayload>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portador: Option<BlingIdPayload>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contato: Option<BlingIdPayload>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub historico: Option<String>,
+    #[serde(rename = "numeroDocumento", skip_serializing_if = "Option::is_none")]
+    pub numero_documento: Option<String>,
+    #[serde(rename = "formaPagamento", skip_serializing_if = "Option::is_none")]
+    pub forma_pagamento: Option<BlingIdPayload>,
+}
+
 pub struct BlingService {
     product_repo: Arc<dyn ProductRepository>,
     sale_repo: Arc<dyn SaleRepository>,
@@ -408,7 +436,7 @@ impl BlingService {
         Ok(total_imported)
     }
 
-    pub async fn push_financial_movement(&self) -> Result<(usize, i64), String> {
+    pub async fn push_financial_movement(&self, sync_mode: SyncMode) -> Result<(usize, i64), String> {
         let access_token = self.get_valid_access_token().await?;
 
         let pending = self
@@ -432,7 +460,7 @@ impl BlingService {
             }
             is_first = false;
 
-            match self.push_single_sale_internal(&sale.id, &access_token).await {
+            match self.push_single_sale_internal(&sale.id, &access_token, sync_mode).await {
                 Ok(amount_cents) => {
                     total_synced_sales += 1;
                     total_synced_amount += amount_cents;
@@ -447,15 +475,64 @@ impl BlingService {
         Ok((total_synced_sales, total_synced_amount))
     }
 
-    pub async fn push_single_sale(&self, sale_id: &str) -> Result<i64, String> {
+    pub async fn push_selected_financial_movement(
+        &self,
+        sale_ids: &[String],
+        sync_mode: SyncMode,
+    ) -> Result<(usize, i64), String> {
         let access_token = self.get_valid_access_token().await?;
-        self.push_single_sale_internal(sale_id, &access_token).await
+
+        let pending = self
+            .sale_repo
+            .get_pending_sales()
+            .await
+            .map_err(|e| format!("Failed to fetch pending sales: {}", e))?;
+
+        let pending: Vec<_> = pending
+            .into_iter()
+            .filter(|(sale, _)| sale_ids.contains(&sale.id))
+            .collect();
+
+        if pending.is_empty() {
+            return Ok((0, 0));
+        }
+
+        let mut total_synced_sales = 0;
+        let mut total_synced_amount = 0;
+
+        let mut is_first = true;
+        for (sale, _) in pending {
+            if !is_first {
+                log::info!("[Bling] Espaçando requisições com delay de 2 segundos para evitar limites do Bling...");
+                tokio::time::sleep(tokio::time::Duration::from_millis(2000)).await;
+            }
+            is_first = false;
+
+            match self.push_single_sale_internal(&sale.id, &access_token, sync_mode).await {
+                Ok(amount_cents) => {
+                    total_synced_sales += 1;
+                    total_synced_amount += amount_cents;
+                }
+                Err(err) => {
+                    log::error!("Failed to sync sale {}: {}", sale.id, err);
+                    return Err(format!("Falha ao sincronizar venda {}: {}", sale.id, err));
+                }
+            }
+        }
+
+        Ok((total_synced_sales, total_synced_amount))
+    }
+
+    pub async fn push_single_sale(&self, sale_id: &str, sync_mode: SyncMode) -> Result<i64, String> {
+        let access_token = self.get_valid_access_token().await?;
+        self.push_single_sale_internal(sale_id, &access_token, sync_mode).await
     }
 
     pub(crate) async fn push_single_sale_internal(
         &self,
         sale_id: &str,
         access_token: &str,
+        sync_mode: SyncMode,
     ) -> Result<i64, String> {
         // Query the sale amount, date and payment method directly
         let row_opt = sqlx::query("SELECT total_amount, created_at, payment_method FROM sales WHERE id = ?")
@@ -479,16 +556,26 @@ impl BlingService {
 
         let contact_id = self.get_or_create_contact_id("PDV Fuso", access_token).await?;
 
-        // Load mapping settings
         let categoria_id = self.get_setting_int("bling_categoria_id").await;
 
-        // Resolve portador: check if a specific portador is mapped for this payment method, otherwise fall back to the default portador
+        let base_pm = if let Some(ref pm) = payment_method {
+            let parts: Vec<&str> = pm.split('_').collect();
+            parts[0].to_lowercase()
+        } else {
+            "outros".to_string()
+        };
+
         let portador_id = if let Some(ref pm) = payment_method {
-            let setting_key = format!("bling_portador_{}", pm.to_lowercase());
-            if let Some(specific) = self.get_setting_int(&setting_key).await {
-                Some(specific)
+            let specific_key = format!("bling_portador_{}", pm.to_lowercase());
+            if let Some(id) = self.get_setting_int(&specific_key).await {
+                Some(id)
             } else {
-                self.get_setting_int("bling_portador_id").await
+                let base_key = format!("bling_portador_{}", base_pm);
+                if let Some(id) = self.get_setting_int(&base_key).await {
+                    Some(id)
+                } else {
+                    self.get_setting_int("bling_portador_id").await
+                }
             }
         } else {
             self.get_setting_int("bling_portador_id").await
@@ -499,7 +586,10 @@ impl BlingService {
             None => return Err("Não foi possível sincronizar: Portador (Caixa/Banco) padrão não está configurado nas Configurações.".to_string()),
         };
 
-        // Query product names in this sale
+        let fee_percent = self.get_payment_method_fee(payment_method.as_deref()).await;
+
+        let net_amount_decimal = total_amount_decimal - (total_amount_decimal * (fee_percent / 100.0));
+
         let items = sqlx::query(
             "SELECT COALESCE(p.name, si.custom_name) as name, si.quantity 
              FROM sale_items si 
@@ -523,66 +613,115 @@ impl BlingService {
         }
         let nome_produto = product_names.join(", ");
 
-        // Format price in pt-BR
         let price_integer = total_amount_cents / 100;
         let price_cents = total_amount_cents % 100;
         let preco_str = format!("R$ {},{:02}", price_integer, price_cents);
 
-        // Format payment method in pt-BR
         let forma_pagamento = match payment_method.as_deref() {
-            Some("dinheiro") => "Dinheiro",
-            Some("pix") => "Pix",
-            Some("credito") => "Crédito",
-            Some("debito") => "Débito",
+            Some(pm) if pm.starts_with("dinheiro") => "Dinheiro",
+            Some(pm) if pm.starts_with("pix") => "Pix",
+            Some(pm) if pm.starts_with("credito") => "Crédito",
+            Some(pm) if pm.starts_with("debito") => "Débito",
             Some(other) => other,
             None => "Outros",
         };
 
-        // Format date and time in pt-BR (UTC to local/BRT)
         use chrono::TimeZone;
         let utc_datetime = chrono::Utc.from_utc_datetime(&created_at);
         let local_datetime = utc_datetime.with_timezone(&chrono::Local);
         let date_time_str = local_datetime.format("%d/%m/%Y %H:%M:%S").to_string();
 
-        let observacoes = format!(
-            "Venda Loja - {} {} {} {}",
-            nome_produto, preco_str, forma_pagamento, date_time_str
-        );
+        let observacoes = format!("Venda Loja Fuso PDV- {nome_produto} {preco_str} {forma_pagamento} {date_time_str}",);
 
-        let payload = BlingCaixaPayload {
-            data: date_str.clone(),
-            valor: total_amount_decimal,
-            deb_cred: "C".to_string(),
-            competencia: date_str.clone(),
-            observacoes,
-            id_conta_contabil: p_id,
-            conta_financeira: Some(BlingIdPayload { id: p_id }),
-            categoria: categoria_id.map(|id| BlingIdPayload { id }),
-            contato: Some(BlingIdPayload { id: contact_id }),
+        let response = match sync_mode {
+            SyncMode::Caixa => {
+                let payload = BlingCaixaPayload {
+                    data: date_str.clone(),
+                    valor: net_amount_decimal,
+                    deb_cred: "C".to_string(),
+                    competencia: date_str.clone(),
+                    observacoes,
+                    id_conta_contabil: p_id,
+                    conta_financeira: Some(BlingIdPayload { id: p_id }),
+                    categoria: categoria_id.map(|id| BlingIdPayload { id }),
+                    contato: Some(BlingIdPayload { id: contact_id }),
+                };
+                let url = format!("{}/caixas", self.api_url);
+                self.client
+                    .post(&url)
+                    .bearer_auth(access_token)
+                    .json(&payload)
+                    .send()
+                    .await
+                    .map_err(|e| format!("HTTP request failed: {}", e))?
+            }
+            SyncMode::ContasReceber => {
+                let forma_pagamento_id = if let Some(ref pm) = payment_method {
+                    let specific_key = format!("bling_payment_method_{}", pm.to_lowercase());
+                    if let Some(id) = self.get_setting_int(&specific_key).await {
+                        Some(id)
+                    } else {
+                        let base_key = format!("bling_payment_method_{}", base_pm);
+                        self.get_setting_int(&base_key).await
+                    }
+                } else {
+                    None
+                };
+
+                let payload = BlingContasReceberPayload {
+                    valor: net_amount_decimal,
+                    data_emissao: date_str.clone(),
+                    data_vencimento: date_str.clone(),
+                    categoria: categoria_id.map(|id| BlingIdPayload { id }),
+                    portador: Some(BlingIdPayload { id: p_id }),
+                    contato: Some(BlingIdPayload { id: contact_id }),
+                    historico: Some(observacoes),
+                    numero_documento: Some(sale_id.to_string()),
+                    forma_pagamento: forma_pagamento_id.map(|id| BlingIdPayload { id }),
+                };
+                let url = format!("{}/contas-receber", self.api_url);
+                self.client
+                    .post(&url)
+                    .bearer_auth(access_token)
+                    .json(&payload)
+                    .send()
+                    .await
+                    .map_err(|e| format!("HTTP request failed: {}", e))?
+            }
         };
-
-        // Post directly to Bling's Caixa e Bancos ledger (/caixas)
-        let url = format!("{}/caixas", self.api_url);
-        let response = self
-            .client
-            .post(&url)
-            .bearer_auth(access_token)
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|e| format!("HTTP request failed: {}", e))?;
 
         if !response.status().is_success() {
             let _ = self.sale_repo.mark_as_failed(sale_id).await;
             let status = response.status();
             let body_text = response.text().await.unwrap_or_default();
-            return Err(format!(
-                "Bling API returned error status: {}. Details: {}",
-                status, body_text
-            ));
+            log::error!("[Bling] HTTP POST request failed. Status: {status}. Body: {body_text}");
+            return Err(format!("Bling API returned error status: {status}. Details: {body_text}"));
         }
 
-        // On success, flag local sale as synchronized
+        #[derive(serde::Deserialize)]
+        struct BlingCreateResponseData {
+            id: i64,
+        }
+
+        #[derive(serde::Deserialize)]
+        struct BlingCreateResponse {
+            data: BlingCreateResponseData,
+        }
+
+        let create_res = response.json::<BlingCreateResponse>().await
+            .map_err(|e| format!("Falha ao analisar resposta de sucesso do Bling: {}", e))?;
+
+        let bling_id_str = create_res.data.id.to_string();
+        let sync_type_str = match sync_mode {
+            SyncMode::Caixa => "caixa",
+            SyncMode::ContasReceber => "contas_receber",
+        };
+
+        self.sale_repo
+            .save_sync_relation(sale_id, sync_type_str, &bling_id_str)
+            .await
+            .map_err(|e| format!("Failed to save sale sync relation: {}", e))?;
+
         self.sale_repo
             .mark_as_synchronized(&[sale_id.to_string()])
             .await
@@ -592,7 +731,6 @@ impl BlingService {
     }
 
     pub async fn get_or_create_contact_id(&self, name: &str, access_token: &str) -> Result<i64, String> {
-        // 1. Search for contact by name using GET /contatos
         let url = format!("{}/contatos", self.api_url);
         let response = self.client.get(&url)
             .bearer_auth(access_token)
@@ -688,6 +826,31 @@ impl BlingService {
         use sqlx::Row;
         let val: String = row_opt.get(0);
         val.trim().parse::<i64>().ok()
+    }
+
+    async fn get_setting_float(&self, key: &str) -> Option<f64> {
+        let row_opt = sqlx::query("SELECT value FROM settings WHERE key = ?")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await
+            .ok()??;
+        use sqlx::Row;
+        let val: String = row_opt.get(0);
+        val.trim().parse::<f64>().ok()
+    }
+
+    pub(crate) async fn get_payment_method_fee(&self, payment_method: Option<&str>) -> f64 {
+        if let Some(pm) = payment_method {
+            let pm_lower = pm.to_lowercase();
+            if pm_lower.starts_with("debito") || pm_lower.starts_with("credito") {
+                let key = format!("fee_{}", pm_lower); // e.g. "fee_debito_visa" or "fee_credito_3x_mastercard"
+                self.get_setting_float(&key).await.unwrap_or(0.0)
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        }
     }
 
     pub async fn fetch_payment_methods(&self) -> Result<Vec<BlingPaymentMethod>, String> {
@@ -871,6 +1034,60 @@ impl BlingService {
         let accounts = res.data.unwrap_or_default();
         log::info!("[Bling] Busca de contas financeiras concluída com sucesso. Retornadas {} opções.", accounts.len());
         Ok(accounts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database::setup_database;
+    use crate::repositories::product_repo::SqliteProductRepository;
+    use crate::repositories::sale_repo::SqliteSaleRepository;
+
+    #[tokio::test]
+    async fn test_get_payment_method_fee() {
+        let pool = setup_database("sqlite::memory:")
+            .await
+            .expect("Failed to initialize database");
+
+        // Insert card fee settings directly into settings table
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('fee_debito_visa', '2.5')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('fee_credito_3x_mastercard', '4.2')")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let product_repo = Arc::new(SqliteProductRepository::new(pool.clone()));
+        let sale_repo = Arc::new(SqliteSaleRepository::new(pool.clone()));
+
+        let service = BlingService::new(
+            product_repo,
+            sale_repo,
+            pool,
+            Some("https://api.bling.com.br/v3".to_string()),
+        );
+
+        // Test debit card fee
+        let fee = service.get_payment_method_fee(Some("debito_visa")).await;
+        assert_eq!(fee, 2.5);
+
+        // Test credit card fee
+        let fee = service.get_payment_method_fee(Some("credito_3x_mastercard")).await;
+        assert_eq!(fee, 4.2);
+
+        // Test non-matching or missing payment methods
+        let fee = service.get_payment_method_fee(Some("dinheiro")).await;
+        assert_eq!(fee, 0.0);
+
+        let fee = service.get_payment_method_fee(None).await;
+        assert_eq!(fee, 0.0);
+
+        // Test case insensitivity and fallback behavior (starts with check)
+        let fee = service.get_payment_method_fee(Some("DEBITO_VISA")).await;
+        assert_eq!(fee, 2.5);
     }
 }
 

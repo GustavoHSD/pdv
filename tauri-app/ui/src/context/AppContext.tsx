@@ -15,22 +15,7 @@ export interface AppContextType {
   setExpandedSales: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   creditCardInstallments: 1 | 2 | 3;
   setCreditCardInstallments: React.Dispatch<React.SetStateAction<1 | 2 | 3>>;
-  configPixKey: string;
-  setConfigPixKey: React.Dispatch<React.SetStateAction<string>>;
-  configPixName: string;
-  setConfigPixName: React.Dispatch<React.SetStateAction<string>>;
-  configPixCity: string;
-  setConfigPixCity: React.Dispatch<React.SetStateAction<string>>;
-  configBlingClientId: string;
-  setConfigBlingClientId: React.Dispatch<React.SetStateAction<string>>;
-  configBlingClientSecret: string;
-  setConfigBlingClientSecret: React.Dispatch<React.SetStateAction<string>>;
-  configBlingRedirectUri: string;
-  setConfigBlingRedirectUri: React.Dispatch<React.SetStateAction<string>>;
-  configBlingAuthCode: string;
-  setConfigBlingAuthCode: React.Dispatch<React.SetStateAction<string>>;
-  isBlingAuthCodeGlow: boolean;
-  setIsBlingAuthCodeGlow: React.Dispatch<React.SetStateAction<boolean>>;
+
   catalogSearch: string;
   setCatalogSearch: React.Dispatch<React.SetStateAction<string>>;
   editingProduct: Product | null;

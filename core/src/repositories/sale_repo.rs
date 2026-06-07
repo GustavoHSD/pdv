@@ -202,4 +202,26 @@ impl SaleRepository for SqliteSaleRepository {
             .await?;
         Ok(())
     }
+
+    async fn delete(&self, id: &str) -> Result<(), sqlx::Error> {
+        sqlx::query("DELETE FROM sales WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn save_sync_relation(&self, sale_id: &str, sync_type: &str, bling_id: &str) -> Result<(), sqlx::Error> {
+        let id = uuid::Uuid::new_v4().to_string();
+        sqlx::query(
+            "INSERT OR REPLACE INTO sale_syncs (id, sale_id, sync_type, bling_id) VALUES (?, ?, ?, ?)"
+        )
+        .bind(id)
+        .bind(sale_id)
+        .bind(sync_type)
+        .bind(bling_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
 }

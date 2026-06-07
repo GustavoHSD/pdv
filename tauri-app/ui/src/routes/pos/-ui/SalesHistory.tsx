@@ -1,7 +1,10 @@
-import { RefreshCw, ChevronDown } from "lucide-react";
+import { RefreshCw, ChevronDown, Trash2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAppContext } from "../../../context/AppContext";
+import { deleteSale } from "../../../lib/tauri";
 
 export function SalesHistory() {
+  const queryClient = useQueryClient();
   const {
     todaysSales,
     expandedSales,
@@ -9,6 +12,7 @@ export function SalesHistory() {
     formatCurrency,
     handleSyncSingleSale,
     isSyncing,
+    showToast,
   } = useAppContext();
 
   return (
@@ -107,6 +111,29 @@ export function SalesHistory() {
                           <span>{sale.sync_status === "failed" ? "Reenviar" : "Enviar"}</span>
                         </button>
                       )}
+                      
+                      <button
+                        onClick={async (e) => {
+                          e.stopPropagation(); // Avoid expanding/collapsing the sale detail block
+                          if (window.confirm("Deseja realmente excluir esta venda? Esta ação não pode ser desfeita.")) {
+                            try {
+                              await deleteSale(sale.id);
+                              showToast("Venda excluída com sucesso!");
+                              queryClient.invalidateQueries({ queryKey: ["todays-sales"] });
+                              queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+                              queryClient.invalidateQueries({ queryKey: ["hourly-analytics"] });
+                              queryClient.invalidateQueries({ queryKey: ["top-products"] });
+                            } catch (err: any) {
+                              showToast("Erro ao excluir venda: " + (err.message || String(err)), "error");
+                            }
+                          }
+                        }}
+                        className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 hover:text-white transition-all cursor-pointer"
+                        title="Excluir venda localmente"
+                      >
+                        <Trash2 className="w-2.5 h-2.5" />
+                        <span>Excluir</span>
+                      </button>
                     </div>
                   </div>
                 </div>

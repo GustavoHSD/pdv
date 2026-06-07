@@ -101,6 +101,8 @@ pub fn run() {
             commands::sale_commands::trigger_bling_sales_sync,
             commands::sale_commands::trigger_single_sale_sync,
             commands::sale_commands::get_todays_sales,
+            commands::sale_commands::get_pending_sales,
+            commands::sale_commands::delete_sale,
             commands::dashboard_commands::get_dashboard_summary,
             commands::dashboard_commands::get_hourly_analytics,
             commands::dashboard_commands::get_top_products,

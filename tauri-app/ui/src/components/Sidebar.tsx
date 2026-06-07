@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link as RouterLink } from "@tanstack/react-router";
-import { Monitor, ShoppingBag, Barcode, Keyboard, Link as LinkIcon, Settings as SettingsIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { ShoppingBag, Barcode, Keyboard, Link as LinkIcon, Settings as SettingsIcon, ChevronLeft, ChevronRight } from "lucide-react";
 import { getVersion } from "@tauri-apps/plugin-app";
 import { useAppContext } from "../context/AppContext";
 
@@ -42,8 +42,8 @@ export function Sidebar() {
       {!isSidebarCollapsed ? (
         <div className="h-20 px-6 flex items-center justify-between border-b border-white/5 animate-in fade-in duration-200">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center shrink-0">
-              <Monitor className="w-5 h-5 text-primary animate-pulse" />
+            <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center shrink-0 bg-white/5 border border-white/10 p-1.5">
+              <img src="/fuso-icon.png" alt="Fuso Logo" className="w-full h-full object-contain" />
             </div>
             <div className="min-w-0">
               <h1 className="text-md font-bold tracking-tight text-white truncate">
