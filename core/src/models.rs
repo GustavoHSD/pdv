@@ -39,6 +39,7 @@ pub struct Sale {
     pub total_amount: i64, // Stored in cents
     pub sync_status: SyncStatus,
     pub payment_method: Option<String>,
+    pub discount_cents: i64, // Stored in cents
     pub created_at: Option<NaiveDateTime>,
 }
 

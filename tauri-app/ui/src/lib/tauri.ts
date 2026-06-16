@@ -33,8 +33,8 @@ export async function quickRegisterProduct(name: string, sku: string, price: num
   return invoke<Product>("quick_register_product", { payload: { name, sku, price } });
 }
 
-export async function processSale(items: SaleItemInput[], paymentMethod: string | null): Promise<void> {
-  return invoke<void>("process_sale", { items, paymentMethod });
+export async function processSale(items: SaleItemInput[], paymentMethod: string | null, discountCents?: number): Promise<void> {
+  return invoke<void>("process_sale", { items, paymentMethod, discountCents });
 }
 
 export type SyncMode = 'caixa' | 'contas_receber';

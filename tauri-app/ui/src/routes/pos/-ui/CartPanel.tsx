@@ -11,6 +11,9 @@ export function CartPanel() {
     cartTotals,
     checkoutMutation,
     clearCart,
+    discountInput,
+    setDiscountInput,
+    discountCents,
   } = useAppContext();
 
   return (
@@ -114,12 +117,45 @@ export function CartPanel() {
             <span>Itens agregados</span>
             <span className="font-bold">{cartTotals.totalItems}</span>
           </div>
-          <div className="flex justify-between items-end">
-            <span className="text-sm font-semibold text-slate-300">Valor Total</span>
+
+          {discountCents > 0 && (
+            <>
+              <div className="flex justify-between text-xs text-slate-400">
+                <span>Subtotal</span>
+                <span className="font-semibold font-mono">{formatCurrency(cartTotals.totalAmount)}</span>
+              </div>
+              <div className="flex justify-between text-xs text-red-400">
+                <span>Desconto</span>
+                <span className="font-bold font-mono">- {formatCurrency(discountCents)}</span>
+              </div>
+            </>
+          )}
+
+          <div className="flex justify-between items-end border-t border-white/5 pt-2">
+            <span className="text-sm font-semibold text-slate-300 font-bold">
+              {discountCents > 0 ? "Total a Pagar" : "Valor Total"}
+            </span>
             <span className="text-3xl font-extrabold text-white font-mono tracking-tight">
-              {formatCurrency(cartTotals.totalAmount)}
+              {formatCurrency(Math.max(0, cartTotals.totalAmount - discountCents))}
             </span>
           </div>
+        </div>
+
+        {/* Discount Input Field */}
+        <div className="flex items-center gap-2.5 bg-white/2 border border-white/5 rounded-xl px-3 py-2">
+          <span className="text-xs font-bold text-slate-400">Desconto (R$)</span>
+          <input
+            type="text"
+            placeholder="0,00"
+            value={discountInput}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (/^[0-9.,]*$/.test(val)) {
+                setDiscountInput(val);
+              }
+            }}
+            className="flex-1 bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-right text-xs font-bold font-mono text-white focus:outline-none focus:border-primary"
+          />
         </div>
 
         <button

@@ -43,6 +43,7 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let _ = sqlx::query("UPDATE products SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL;").execute(&mut *tx).await;
     let _ = sqlx::query("ALTER TABLE products ADD COLUMN last_bling_sync DATETIME;").execute(&mut *tx).await;
     let _ = sqlx::query("ALTER TABLE sales ADD COLUMN payment_method TEXT;").execute(&mut *tx).await;
+    let _ = sqlx::query("ALTER TABLE sales ADD COLUMN discount_cents INTEGER DEFAULT 0;").execute(&mut *tx).await;
 
     // Create sales table
     sqlx::query(
@@ -51,6 +52,7 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             total_amount INTEGER NOT NULL,
             sync_status TEXT CHECK(sync_status IN ('pending', 'synchronized', 'failed')) DEFAULT 'pending' NOT NULL,
             payment_method TEXT,
+            discount_cents INTEGER DEFAULT 0 NOT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
         );"
     )

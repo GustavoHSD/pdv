@@ -534,8 +534,8 @@ impl BlingService {
         access_token: &str,
         sync_mode: SyncMode,
     ) -> Result<i64, String> {
-        // Query the sale amount, date and payment method directly
-        let row_opt = sqlx::query("SELECT total_amount, created_at, payment_method FROM sales WHERE id = ?")
+        // Query the sale amount, date, payment method and discount directly
+        let row_opt = sqlx::query("SELECT total_amount, created_at, payment_method, discount_cents FROM sales WHERE id = ?")
             .bind(sale_id)
             .fetch_optional(&self.pool)
             .await
@@ -550,6 +550,7 @@ impl BlingService {
         let total_amount_cents: i64 = row.get("total_amount");
         let created_at: chrono::NaiveDateTime = row.get("created_at");
         let payment_method: Option<String> = row.get("payment_method");
+        let discount_cents: i64 = row.get("discount_cents");
 
         let total_amount_decimal = (total_amount_cents as f64) / 100.0;
         let date_str = created_at.format("%Y-%m-%d").to_string();
@@ -613,8 +614,9 @@ impl BlingService {
         }
         let nome_produto = product_names.join(", ");
 
-        let price_integer = total_amount_cents / 100;
-        let price_cents = total_amount_cents % 100;
+        let selling_price_cents = total_amount_cents + discount_cents;
+        let price_integer = selling_price_cents / 100;
+        let price_cents = selling_price_cents % 100;
         let preco_str = format!("R$ {},{:02}", price_integer, price_cents);
 
         let forma_pagamento = match payment_method.as_deref() {
@@ -631,7 +633,15 @@ impl BlingService {
         let local_datetime = utc_datetime.with_timezone(&chrono::Local);
         let date_time_str = local_datetime.format("%d/%m/%Y %H:%M:%S").to_string();
 
-        let observacoes = format!("Venda Loja Fuso PDV- {nome_produto} {preco_str} {forma_pagamento} {date_time_str}",);
+        let discount_str = if discount_cents > 0 {
+            let disc_integer = discount_cents / 100;
+            let disc_cents = discount_cents % 100;
+            format!(" Desconto: R$ {},{:02}", disc_integer, disc_cents)
+        } else {
+            "".to_string()
+        };
+
+        let observacoes = format!("Venda Loja Fuso PDV- {nome_produto} {preco_str} {forma_pagamento} {date_time_str}{discount_str}",);
 
         let response = match sync_mode {
             SyncMode::Caixa => {
@@ -1088,6 +1098,57 @@ mod tests {
         // Test case insensitivity and fallback behavior (starts with check)
         let fee = service.get_payment_method_fee(Some("DEBITO_VISA")).await;
         assert_eq!(fee, 2.5);
+    }
+
+    #[tokio::test]
+    async fn test_checkout_discount_and_repository() {
+        use crate::services::checkout_service::{CheckoutService, SaleItemInput};
+
+        let pool = setup_database("sqlite::memory:")
+            .await
+            .expect("Failed to initialize database");
+
+        let product_repo = Arc::new(SqliteProductRepository::new(pool.clone()));
+        let sale_repo = Arc::new(SqliteSaleRepository::new(pool.clone()));
+        let checkout_svc = CheckoutService::new(sale_repo.clone());
+
+        // Process a sale with 2 items and a discount of R$ 5,00 (500 cents)
+        let item1 = SaleItemInput {
+            product_id: None,
+            custom_name: Some("Item 1".to_string()),
+            quantity: 2,
+            unit_price: 1000, // 10.00
+        }; // subtotal = 2000
+        
+        let item2 = SaleItemInput {
+            product_id: None,
+            custom_name: Some("Item 2".to_string()),
+            quantity: 1,
+            unit_price: 1500, // 15.00
+        }; // subtotal = 1500
+        // Total subtotal = 3500 (R$ 35,00)
+
+        let discount_cents = 500; // R$ 5,00 discount
+
+        let sale = checkout_svc.process_sale(
+            &[item1, item2],
+            Some("debito_visa".to_string()),
+            discount_cents
+        ).await.unwrap();
+
+        // The sale total should be: subtotal - discount = 3500 - 500 = 3000
+        assert_eq!(sale.total_amount, 3000);
+        assert_eq!(sale.discount_cents, 500);
+        assert_eq!(sale.payment_method.as_deref(), Some("debito_visa"));
+
+        // Fetch pending sales and verify it is retrieved correctly
+        let pending = sale_repo.get_pending_sales().await.unwrap();
+        assert_eq!(pending.len(), 1);
+        let (db_sale, db_items) = &pending[0];
+        assert_eq!(db_sale.id, sale.id);
+        assert_eq!(db_sale.total_amount, 3000);
+        assert_eq!(db_sale.discount_cents, 500);
+        assert_eq!(db_items.len(), 2);
     }
 }
 

@@ -20,12 +20,13 @@ impl SaleRepository for SqliteSaleRepository {
         let mut tx = self.pool.begin().await?;
 
         sqlx::query(
-            "INSERT INTO sales (id, total_amount, sync_status, payment_method) VALUES (?, ?, ?, ?)"
+            "INSERT INTO sales (id, total_amount, sync_status, payment_method, discount_cents) VALUES (?, ?, ?, ?, ?)"
         )
         .bind(&sale.id)
         .bind(sale.total_amount)
         .bind(sale.sync_status.to_string())
         .bind(&sale.payment_method)
+        .bind(sale.discount_cents)
         .execute(&mut *tx)
         .await?;
 
@@ -53,7 +54,7 @@ impl SaleRepository for SqliteSaleRepository {
         // Query both sale and its items in a flat join, or do 2 queries.
         // A flat join is clean.
         let rows = sqlx::query(
-            "SELECT s.id as sale_id, s.total_amount, s.sync_status, s.payment_method, s.created_at as sale_created_at, \
+            "SELECT s.id as sale_id, s.total_amount, s.sync_status, s.payment_method, s.discount_cents, s.created_at as sale_created_at, \
                     si.id as item_id, si.product_id, si.custom_name, si.quantity, si.unit_price, si.subtotal \
              FROM sales s \
              LEFT JOIN sale_items si ON s.id = si.sale_id \
@@ -82,6 +83,7 @@ impl SaleRepository for SqliteSaleRepository {
                     total_amount: row.get("total_amount"),
                     sync_status: status,
                     payment_method: row.get("payment_method"),
+                    discount_cents: row.get("discount_cents"),
                     created_at: row.get("sale_created_at"),
                 };
                 sales_map.insert(sale_id.clone(), (sale, Vec::new()));
@@ -115,7 +117,7 @@ impl SaleRepository for SqliteSaleRepository {
 
     async fn get_todays_sales(&self) -> Result<Vec<(Sale, Vec<SaleItem>)>, sqlx::Error> {
         let rows = sqlx::query(
-            "SELECT s.id as sale_id, s.total_amount, s.sync_status, s.payment_method, s.created_at as sale_created_at, \
+            "SELECT s.id as sale_id, s.total_amount, s.sync_status, s.payment_method, s.discount_cents, s.created_at as sale_created_at, \
                     si.id as item_id, si.product_id, si.custom_name, si.quantity, si.unit_price, si.subtotal \
              FROM sales s \
              LEFT JOIN sale_items si ON s.id = si.sale_id \
@@ -144,6 +146,7 @@ impl SaleRepository for SqliteSaleRepository {
                     total_amount: row.get("total_amount"),
                     sync_status: status,
                     payment_method: row.get("payment_method"),
+                    discount_cents: row.get("discount_cents"),
                     created_at: row.get("sale_created_at"),
                 };
                 sales_map.insert(sale_id.clone(), (sale, Vec::new()));

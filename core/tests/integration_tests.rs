@@ -115,7 +115,7 @@ async fn test_checkout_service_transactions() {
     };
 
     let sale = checkout
-        .process_sale(&[item_registered, item_custom], None)
+        .process_sale(&[item_registered, item_custom], None, 0)
         .await
         .expect("Checkout failed");
 

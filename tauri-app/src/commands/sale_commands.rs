@@ -15,9 +15,10 @@ pub struct SaleWithItems {
 pub async fn process_sale(
     items: Vec<SaleItemInput>,
     payment_method: Option<String>,
+    discount_cents: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    state.checkout_service.process_sale(&items, payment_method).await?;
+    state.checkout_service.process_sale(&items, payment_method, discount_cents.unwrap_or(0)).await?;
     Ok(())
 }
 

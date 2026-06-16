@@ -21,13 +21,13 @@ impl CheckoutService {
         Self { sale_repo }
     }
 
-    pub async fn process_sale(&self, items_input: &[SaleItemInput], payment_method: Option<String>) -> Result<Sale, String> {
+    pub async fn process_sale(&self, items_input: &[SaleItemInput], payment_method: Option<String>, discount_cents: i64) -> Result<Sale, String> {
         if items_input.is_empty() {
             return Err("Cart is empty".to_string());
         }
 
         let sale_id = Uuid::new_v4().to_string();
-        let mut total_amount: i64 = 0;
+        let mut subtotal_amount: i64 = 0;
         let mut sale_items = Vec::new();
 
         for item_input in items_input {
@@ -39,7 +39,7 @@ impl CheckoutService {
             }
 
             let subtotal = item_input.quantity * item_input.unit_price;
-            total_amount += subtotal;
+            subtotal_amount += subtotal;
 
             let sale_item = SaleItem {
                 id: Uuid::new_v4().to_string(),
@@ -53,11 +53,14 @@ impl CheckoutService {
             sale_items.push(sale_item);
         }
 
+        let final_amount = (subtotal_amount - discount_cents).max(0);
+
         let sale = Sale {
             id: sale_id,
-            total_amount,
+            total_amount: final_amount,
             sync_status: SyncStatus::Pending,
             payment_method,
+            discount_cents,
             created_at: None, // Will be set by database default or we can leave it empty
         };
 

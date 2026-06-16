@@ -120,6 +120,13 @@ export function RootLayout() {
 
   // Newly registered products to prepend locally for zero latency
   const [localRegisteredProducts, setLocalRegisteredProducts] = useState<Product[]>([]);
+
+  // Discount state
+  const [discountInput, setDiscountInput] = useState<string>("");
+  const discountCents = useMemo(() => {
+    const val = parseFloat(discountInput.replace(",", "."));
+    return isNaN(val) ? 0 : Math.round(val * 100);
+  }, [discountInput]);
   
   // Dialog / Modal States
   const [showRegisterModal, setShowRegisterModal] = useState(false);
@@ -803,12 +810,13 @@ export function RootLayout() {
         unit_price: item.price,
       }));
 
-      await processSale(payload, paymentMethod);
+      await processSale(payload, paymentMethod, discountCents);
     },
     onSuccess: () => {
       showToast("Venda processada com sucesso!", "success");
       setCart([]);
       setSearchQuery("");
+      setDiscountInput("");
       setShowPaymentModal(false);
       setCashAmountReceived("");
       searchInputRef.current?.focus();
@@ -1103,6 +1111,9 @@ export function RootLayout() {
     canvasRef,
     cart,
     setCart,
+    discountInput,
+    setDiscountInput,
+    discountCents,
     localRegisteredProducts,
     setLocalRegisteredProducts,
     showRegisterModal,
@@ -1759,17 +1770,18 @@ export function RootLayout() {
                       : `fee_credito_${creditCardInstallments}x_${selectedCardBrand}`;
                     feePercent = cardFeesSettings[feeKey] || 0;
                   }
+                  const discountedTotal = Math.max(0, cartTotals.totalAmount - discountCents);
                   const surchargeCents = feePercent > 0 
-                    ? Math.round(cartTotals.totalAmount * (feePercent / 100))
+                    ? Math.round(discountedTotal * (feePercent / 100))
                     : 0;
-                  const netAmount = cartTotals.totalAmount - surchargeCents;
+                  const netAmount = discountedTotal - surchargeCents;
 
                   return (
                     <>
                       <div className="flex justify-between items-center bg-white/2 p-4 rounded-xl border border-white/5">
                         <span className="text-sm font-semibold text-slate-400">Total a Pagar</span>
                         <span className="text-2xl font-black text-white font-mono">
-                          {formatCurrency(cartTotals.totalAmount)}
+                          {formatCurrency(discountedTotal)}
                         </span>
                       </div>
 
@@ -1836,9 +1848,10 @@ export function RootLayout() {
                       />
                     </div>
                     {(() => {
+                      const discountedTotal = Math.max(0, cartTotals.totalAmount - discountCents);
                       const received = parseFloat(cashAmountReceived.replace(",", ".")) * 100;
-                      if (!isNaN(received) && received >= cartTotals.totalAmount) {
-                        const change = received - cartTotals.totalAmount;
+                      if (!isNaN(received) && received >= discountedTotal) {
+                        const change = received - discountedTotal;
                         return (
                           <div className="flex justify-between items-center text-xs font-bold text-slate-300 pt-2 border-t border-white/5">
                             <span>Troco a devolver</span>
@@ -2033,7 +2046,7 @@ export function RootLayout() {
                       checkoutMutation.isPending || 
                       (selectedPaymentMethod === "dinheiro" &&
                        cashAmountReceived.trim() !== "" &&
-                       (parseFloat(cashAmountReceived.replace(",", ".")) * 100) < cartTotals.totalAmount)
+                       (parseFloat(cashAmountReceived.replace(",", ".")) * 100) < Math.max(0, cartTotals.totalAmount - discountCents))
                     }
                     className="flex-1 py-3 bg-gradient-to-r from-primary to-[#d97706] hover:from-[#ff9d24] hover:to-[#fd8b00] text-white rounded-xl text-xs font-bold shadow-lg shadow-orange-955/25 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
                   >

@@ -40,6 +40,9 @@ export interface AppContextType {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   cart: Array<{ product: Product | null; customName?: string; quantity: number; price: number }>;
   setCart: React.Dispatch<React.SetStateAction<Array<{ product: Product | null; customName?: string; quantity: number; price: number }>>>;
+  discountInput: string;
+  setDiscountInput: React.Dispatch<React.SetStateAction<string>>;
+  discountCents: number;
   localRegisteredProducts: Product[];
   setLocalRegisteredProducts: React.Dispatch<React.SetStateAction<Product[]>>;
   showRegisterModal: boolean;
