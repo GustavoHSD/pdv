@@ -62,6 +62,28 @@ struct BlingAccountResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlingDeposit {
+    pub id: i64,
+    pub descricao: String,
+    pub situacao: Option<i32>,
+    pub padrao: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingDepositResponse {
+    pub data: Option<Vec<BlingDeposit>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingStockMovementPayload {
+    pub produto: BlingIdPayload,
+    pub deposito: BlingIdPayload,
+    pub operacao: String, // "E" for Entrada, "S" for Saída
+    pub quantidade: f64,
+    pub observacoes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct BlingIdPayload {
     pub id: i64,
 }
@@ -592,7 +614,7 @@ impl BlingService {
         let net_amount_decimal = total_amount_decimal - (total_amount_decimal * (fee_percent / 100.0));
 
         let items = sqlx::query(
-            "SELECT COALESCE(p.name, si.custom_name) as name, si.quantity 
+            "SELECT COALESCE(p.name, si.custom_name) as name, si.quantity, p.bling_id
              FROM sale_items si 
              LEFT JOIN products p ON si.product_id = p.id 
              WHERE si.sale_id = ?"
@@ -603,7 +625,8 @@ impl BlingService {
         .map_err(|e| format!("Failed to fetch sale items: {}", e))?;
 
         let mut product_names = Vec::new();
-        for item in items {
+        for item in &items {
+            use sqlx::Row;
             let name: String = item.get("name");
             let qty: i64 = item.get("quantity");
             if qty > 1 {
@@ -736,6 +759,30 @@ impl BlingService {
             .mark_as_synchronized(&[sale_id.to_string()])
             .await
             .map_err(|e| format!("Failed to update local sale sync status: {}", e))?;
+
+        // --- Stock Synchronization ---
+        if let Some(deposito_id) = self.get_setting_int("bling_deposito_id").await {
+            log::info!("[Bling] Iniciando baixa de estoque no depósito {}", deposito_id);
+            for item in &items {
+                use sqlx::Row;
+                if let Some(bling_id_str) = item.get::<Option<String>, _>("bling_id") {
+                    if let Ok(bling_product_id) = bling_id_str.parse::<i64>() {
+                        let qty = item.get::<i64, _>("quantity") as f64;
+                        let obs = format!("Baixa automática via PDV - Venda {}", sale_id);
+                        
+                        if let Err(e) = self.push_stock_movement(
+                            access_token,
+                            bling_product_id,
+                            deposito_id,
+                            qty,
+                            Some(obs)
+                        ).await {
+                            log::error!("[Bling] Falha ao baixar estoque do produto {}: {}", bling_product_id, e);
+                        }
+                    }
+                }
+            }
+        }
 
         Ok(total_amount_cents)
     }
@@ -1045,6 +1092,117 @@ impl BlingService {
         log::info!("[Bling] Busca de contas financeiras concluída com sucesso. Retornadas {} opções.", accounts.len());
         Ok(accounts)
     }
+
+    pub async fn fetch_deposits(&self) -> Result<Vec<BlingDeposit>, String> {
+        log::info!("Iniciando busca de depósitos no Bling...");
+        let access_token = match self.get_valid_access_token().await {
+            Ok(token) => token,
+            Err(e) => {
+                log::error!("[Bling] Falha ao obter token de acesso válido para depósitos: {}", e);
+                return Err(e);
+            }
+        };
+
+        let url = format!("{}/depositos", self.api_url);
+        log::info!("[Bling] Enviando requisição GET para {}", url);
+
+        let response = match self.client.get(&url)
+            .bearer_auth(&access_token)
+            .send()
+            .await 
+        {
+            Ok(resp) => resp,
+            Err(e) => {
+                let err_msg = format!("Falha ao requisitar depósitos: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let status = response.status();
+        log::info!("[Bling] Resposta de depósitos recebida. Status HTTP: {}", status);
+
+        let body_text = match response.text().await {
+            Ok(text) => text,
+            Err(e) => {
+                let err_msg = format!("Falha ao ler corpo da resposta de depósitos: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        if !status.is_success() {
+            let err_msg = format!("Erro da API Bling (HTTP {}): {}", status, body_text);
+            log::error!("[Bling] {}", err_msg);
+            return Err(err_msg);
+        }
+
+        log::debug!("[Bling] Corpo retornado (depósitos): {}", body_text);
+
+        let res: BlingDepositResponse = match serde_json::from_str(&body_text) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                let err_msg = format!("Erro ao analisar JSON de depósitos: {}. Corpo: {}", e, body_text);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let deposits = res.data.unwrap_or_default();
+        log::info!("[Bling] Busca de depósitos concluída com sucesso. Retornados {} depósitos.", deposits.len());
+        Ok(deposits)
+    }
+
+    pub async fn push_stock_movement(
+        &self,
+        access_token: &str,
+        bling_product_id: i64,
+        bling_deposit_id: i64,
+        quantity: f64,
+        observacoes: Option<String>,
+    ) -> Result<(), String> {
+        log::info!(
+            "[Bling] Enviando lançamento de estoque para produto {}, depósito {}, quantidade {}",
+            bling_product_id, bling_deposit_id, quantity
+        );
+
+        let url = format!("{}/estoques", self.api_url);
+
+        let payload = BlingStockMovementPayload {
+            produto: BlingIdPayload { id: bling_product_id },
+            deposito: BlingIdPayload { id: bling_deposit_id },
+            operacao: "S".to_string(), // Always Saída for PDV sales
+            quantidade: quantity,
+            observacoes,
+        };
+
+        let response = match self
+            .client
+            .post(&url)
+            .bearer_auth(access_token)
+            .json(&payload)
+            .send()
+            .await
+        {
+            Ok(resp) => resp,
+            Err(e) => {
+                let err_msg = format!("Falha ao enviar lançamento de estoque: {}", e);
+                log::error!("[Bling] {}", err_msg);
+                return Err(err_msg);
+            }
+        };
+
+        let status = response.status();
+        if !status.is_success() {
+            let body_text = response.text().await.unwrap_or_default();
+            let err_msg = format!("Erro da API Bling ao lançar estoque (HTTP {}): {}", status, body_text);
+            log::error!("[Bling] {}", err_msg);
+            return Err(err_msg);
+        }
+
+        log::info!("[Bling] Lançamento de estoque concluído com sucesso.");
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -1108,7 +1266,6 @@ mod tests {
             .await
             .expect("Failed to initialize database");
 
-        let product_repo = Arc::new(SqliteProductRepository::new(pool.clone()));
         let sale_repo = Arc::new(SqliteSaleRepository::new(pool.clone()));
         let checkout_svc = CheckoutService::new(sale_repo.clone());
 

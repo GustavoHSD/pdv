@@ -175,7 +175,7 @@ async fn test_dashboard_analytics_reporting() {
         quantity: 3, // quantity = 3
         unit_price: 1000,
     };
-    checkout.process_sale(&[item1], None).await.expect("Checkout 1 failed");
+    checkout.process_sale(&[item1], None, 0).await.expect("Checkout 1 failed");
 
     // Checkout 2 (Custom/Bypass)
     let item2 = SaleItemInput {
@@ -184,7 +184,7 @@ async fn test_dashboard_analytics_reporting() {
         quantity: 1, // quantity = 1 (unregistered)
         unit_price: 500,
     };
-    checkout.process_sale(&[item2], None).await.expect("Checkout 2 failed");
+    checkout.process_sale(&[item2], None, 0).await.expect("Checkout 2 failed");
 
     // Retrieve analytics summary
     let summary = dash_repo.get_summary(None, None).await.expect("Get summary failed");
@@ -270,7 +270,7 @@ async fn test_active_status_and_bling_upsert() {
     // It should have updated the existing product "p-active" (since it matches on SKU "SKU-ACTIVE")
     let p_updated = repo.find_by_id("p-active").await.expect("find_by_id failed").unwrap();
     assert_eq!(p_updated.name, "Active Product Updated");
-    assert_eq!(p_updated.price, 1200);
+    assert_eq!(p_updated.price, 1000); // Price preserved because it was configured (> 0)
     assert_eq!(p_updated.bling_id, Some("bling_id_123".to_string()));
     assert!(p_updated.is_active);
 
@@ -293,6 +293,79 @@ async fn test_active_status_and_bling_upsert() {
     let p_updated2 = repo.find_by_id("p-active").await.expect("find_by_id failed").unwrap();
     assert_eq!(p_updated2.sku, "SKU-NEW");
     assert_eq!(p_updated2.name, "Active Product Updated Again");
-    assert_eq!(p_updated2.price, 1500);
+    assert_eq!(p_updated2.price, 1000); // Price preserved because it was configured (> 0)
+}
+
+#[tokio::test]
+async fn test_upsert_from_bling_price_preservation() {
+    let pool = setup_in_memory_db().await;
+    let repo = SqliteProductRepository::new(pool.clone());
+
+    // 1. Product not registered locally -> should insert with Bling price
+    let new_bling_prod = Product {
+        id: "bling-new".to_string(),
+        sku: "SKU-NEW-123".to_string(),
+        name: "New Bling Product".to_string(),
+        price: 2500, // R$ 25.00
+        bling_id: Some("bling_id_new".to_string()),
+        is_active: true,
+        created_at: None,
+        updated_at: None,
+        last_bling_sync: None,
+    };
+
+    repo.upsert_from_bling(&new_bling_prod).await.expect("Upsert new product failed");
+    let inserted = repo.find_by_sku("SKU-NEW-123").await.expect("Find failed").unwrap();
+    assert_eq!(inserted.price, 2500);
+    assert_eq!(inserted.name, "New Bling Product");
+
+    // 2. Product registered locally but price is 0 (not configured) -> should update to Bling price
+    let local_unconfigured = Product {
+        id: "local-unconf".to_string(),
+        sku: "SKU-UNCONF".to_string(),
+        name: "Unconfigured Product".to_string(),
+        price: 0, // 0 cents
+        bling_id: None,
+        is_active: true,
+        created_at: None,
+        updated_at: None,
+        last_bling_sync: None,
+    };
+    repo.insert(&local_unconfigured).await.expect("Insert unconfigured failed");
+
+    let bling_update = Product {
+        id: "bling-update".to_string(),
+        sku: "SKU-UNCONF".to_string(),
+        name: "Unconfigured Product Updated".to_string(),
+        price: 3500, // Bling price
+        bling_id: Some("bling_id_unconf".to_string()),
+        is_active: true,
+        created_at: None,
+        updated_at: None,
+        last_bling_sync: None,
+    };
+
+    repo.upsert_from_bling(&bling_update).await.expect("Upsert unconfigured failed");
+    let updated = repo.find_by_id("local-unconf").await.expect("Find failed").unwrap();
+    assert_eq!(updated.price, 3500); // Updated because local price was 0
+    assert_eq!(updated.name, "Unconfigured Product Updated");
+
+    // 3. Product registered locally and price is > 0 (configured) -> should NOT update price
+    let bling_update_again = Product {
+        id: "bling-update-again".to_string(),
+        sku: "SKU-UNCONF".to_string(),
+        name: "Unconfigured Product Updated Again".to_string(),
+        price: 4500, // New Bling price
+        bling_id: Some("bling_id_unconf".to_string()),
+        is_active: true,
+        created_at: None,
+        updated_at: None,
+        last_bling_sync: None,
+    };
+
+    repo.upsert_from_bling(&bling_update_again).await.expect("Upsert configured failed");
+    let updated_again = repo.find_by_id("local-unconf").await.expect("Find failed").unwrap();
+    assert_eq!(updated_again.price, 3500); // Kept 3500, NOT updated to 4500
+    assert_eq!(updated_again.name, "Unconfigured Product Updated Again"); // Other fields still updated
 }
 

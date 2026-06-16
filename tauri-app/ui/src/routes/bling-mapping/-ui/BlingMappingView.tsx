@@ -8,11 +8,13 @@ import {
   fetchBlingPaymentMethods,
   fetchBlingCategories,
   fetchBlingAccounts,
+  fetchBlingDeposits,
   getSetting,
   setSetting,
   BlingPaymentMethod,
   BlingCategory,
-  BlingAccount
+  BlingAccount,
+  BlingDeposit
 } from "../../../lib/tauri";
 
 export function BlingMappingView() {
@@ -40,6 +42,13 @@ export function BlingMappingView() {
     retry: false,
   });
 
+  const { data: deposits = [] as BlingDeposit[], isLoading: loadingDep, refetch: refetchDep, error: depError } = useQuery({
+    queryKey: ["bling-deposits"],
+    queryFn: fetchBlingDeposits,
+    enabled: isBlingEnabled && isBlingIntegrated,
+    retry: false,
+  });
+
   // Registrar erros de busca no console para facilitar o diagnóstico de falhas de comunicação com a API Bling
   useEffect(() => {
     if (pmError) {
@@ -59,6 +68,12 @@ export function BlingMappingView() {
     }
   }, [accountsError]);
 
+  useEffect(() => {
+    if (depError) {
+      console.error("Erro ao carregar depósitos do Bling:", depError);
+    }
+  }, [depError]);
+
   // Query to fetch mappings from settings database
   const { data: mappings, refetch: refetchMappings } = useQuery({
     queryKey: ["bling-mappings"],
@@ -66,6 +81,7 @@ export function BlingMappingView() {
       const keys = [
         "bling_portador_id",
         "bling_categoria_id",
+        "bling_deposito_id",
         "bling_payment_method_dinheiro",
         "bling_payment_method_pix",
         "bling_payment_method_credito",
@@ -86,6 +102,7 @@ export function BlingMappingView() {
   // Local state values
   const [selectedPortador, setSelectedPortador] = useState("");
   const [selectedCategoria, setSelectedCategoria] = useState("");
+  const [selectedDeposito, setSelectedDeposito] = useState("");
   const [methodDinheiro, setMethodDinheiro] = useState("");
   const [methodPix, setMethodPix] = useState("");
   const [methodCredito, setMethodCredito] = useState("");
@@ -100,6 +117,7 @@ export function BlingMappingView() {
     if (mappings) {
       setSelectedPortador(mappings["bling_portador_id"] || "");
       setSelectedCategoria(mappings["bling_categoria_id"] || "");
+      setSelectedDeposito(mappings["bling_deposito_id"] || "");
       setMethodDinheiro(mappings["bling_payment_method_dinheiro"] || "");
       setMethodPix(mappings["bling_payment_method_pix"] || "");
       setMethodCredito(mappings["bling_payment_method_credito"] || "");
@@ -115,6 +133,7 @@ export function BlingMappingView() {
     mutationFn: async () => {
       await setSetting("bling_portador_id", selectedPortador);
       await setSetting("bling_categoria_id", selectedCategoria);
+      await setSetting("bling_deposito_id", selectedDeposito);
       await setSetting("bling_payment_method_dinheiro", methodDinheiro);
       await setSetting("bling_payment_method_pix", methodPix);
       await setSetting("bling_payment_method_credito", methodCredito);
@@ -135,7 +154,7 @@ export function BlingMappingView() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPortador || !selectedCategoria || !methodDinheiro || !methodPix || !methodCredito || !methodDebito) {
+    if (!selectedPortador || !selectedCategoria || !selectedDeposito || !methodDinheiro || !methodPix || !methodCredito || !methodDebito) {
       showToast("Por favor, preencha todos os mapeamentos obrigatórios.", "error");
       return;
     }
@@ -146,11 +165,12 @@ export function BlingMappingView() {
     refetchPM();
     refetchCat();
     refetchAcc();
+    refetchDep();
     showToast("Dados do Bling recarregados.", "info");
   };
 
   const isBlingReady = isBlingEnabled && isBlingIntegrated;
-  const isLoadingData = loadingPM || loadingCat || loadingAcc;
+  const isLoadingData = loadingPM || loadingCat || loadingAcc || loadingDep;
 
   if (isBlingReady && isLoadingData) {
     return (
@@ -242,6 +262,24 @@ export function BlingMappingView() {
                   />
                   <p className="text-[10px] text-slate-500 font-medium">
                     Categoria financeira (Plano de Contas) padrão para classificar as receitas no Bling.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">
+                    Depósito Padrão (Para Estoque)
+                  </label>
+                  <ShadcnCombobox
+                    value={selectedDeposito}
+                    onChange={setSelectedDeposito}
+                    options={deposits.map((dep) => ({
+                      value: dep.id.toString(),
+                      label: dep.descricao
+                    }))}
+                    placeholder="Selecione um depósito"
+                  />
+                  <p className="text-[10px] text-slate-500 font-medium">
+                    Especifica de qual depósito o estoque será baixado no Bling.
                   </p>
                 </div>
               </div>

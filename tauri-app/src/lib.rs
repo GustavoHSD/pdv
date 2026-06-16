@@ -123,6 +123,7 @@ pub fn run() {
             commands::catalog_commands::fetch_bling_payment_methods,
             commands::catalog_commands::fetch_bling_categories,
             commands::catalog_commands::fetch_bling_accounts,
+            commands::catalog_commands::fetch_bling_deposits,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

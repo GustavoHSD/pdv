@@ -196,6 +196,13 @@ export interface BlingAccount {
   tipo?: string;
 }
 
+export interface BlingDeposit {
+  id: number;
+  descricao: string;
+  situacao?: number;
+  padrao?: boolean;
+}
+
 export async function fetchBlingPaymentMethods(): Promise<BlingPaymentMethod[]> {
   return invoke<BlingPaymentMethod[]>("fetch_bling_payment_methods");
 }
@@ -206,6 +213,10 @@ export async function fetchBlingCategories(): Promise<BlingCategory[]> {
 
 export async function fetchBlingAccounts(): Promise<BlingAccount[]> {
   return invoke<BlingAccount[]>("fetch_bling_accounts");
+}
+
+export async function fetchBlingDeposits(): Promise<BlingDeposit[]> {
+  return invoke<BlingDeposit[]>("fetch_bling_deposits");
 }
 
 export async function deleteSale(saleId: string): Promise<void> {

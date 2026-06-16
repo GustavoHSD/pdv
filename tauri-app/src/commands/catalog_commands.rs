@@ -305,7 +305,7 @@ pub async fn exchange_bling_code(
     Ok(())
 }
 
-use core_pdv::services::bling_service::{BlingPaymentMethod, BlingCategory, BlingAccount};
+use core_pdv::services::bling_service::{BlingPaymentMethod, BlingCategory, BlingAccount, BlingDeposit};
 
 #[tauri::command]
 pub async fn fetch_bling_payment_methods(
@@ -351,6 +351,22 @@ pub async fn fetch_bling_accounts(
     }
 
     state.bling_service.fetch_accounts().await.map_err(|e| CommandError {
+        message: e,
+    })
+}
+
+#[tauri::command]
+pub async fn fetch_bling_deposits(
+    state: State<'_, AppState>,
+) -> Result<Vec<BlingDeposit>, CommandError> {
+    let enabled = get_integration_enabled(state.clone()).await?;
+    if !enabled {
+        return Err(CommandError {
+            message: "Integração Bling está desativada (OFF).".to_string(),
+        });
+    }
+
+    state.bling_service.fetch_deposits().await.map_err(|e| CommandError {
         message: e,
     })
 }
