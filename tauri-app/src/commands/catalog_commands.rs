@@ -9,6 +9,7 @@ pub struct UpdateProductPayload {
     pub sku: String,
     pub name: String,
     pub price: i64,
+    pub barcode: Option<String>,
     pub bling_id: Option<String>,
     pub is_active: bool,
 }
@@ -40,6 +41,7 @@ pub async fn update_product(
     product.sku = payload.sku;
     product.name = payload.name;
     product.price = payload.price;
+    product.barcode = payload.barcode;
     product.bling_id = payload.bling_id;
     product.is_active = payload.is_active;
 

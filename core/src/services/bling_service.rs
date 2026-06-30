@@ -18,6 +18,7 @@ struct BlingProductData {
     pub nome: String,
     pub codigo: String,
     pub preco: f64,
+    pub gtin: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -435,6 +436,7 @@ impl BlingService {
                     sku: p_data.codigo.clone(),
                     name: p_data.nome.clone(),
                     price: price_cents,
+                    barcode: p_data.gtin.clone(),
                     bling_id: p_data.id.map(|id| id.to_string()),
                     is_active: true,
                     created_at: None,

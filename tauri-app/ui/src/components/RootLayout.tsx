@@ -93,6 +93,7 @@ export function RootLayout() {
   const [editName, setEditName] = useState("");
   const [editSku, setEditSku] = useState("");
   const [editPrice, setEditPrice] = useState("");
+  const [editBarcode, setEditBarcode] = useState("");
   const [editBlingId, setEditBlingId] = useState("");
   const [editIsActive, setEditIsActive] = useState(true);
 
@@ -150,6 +151,7 @@ export function RootLayout() {
   const [regName, setRegName] = useState("");
   const [regSku, setRegSku] = useState("");
   const [regPrice, setRegPrice] = useState("");
+  const [regBarcode, setRegBarcode] = useState("");
 
   // Custom Item Form states (Frictionless Entry)
   const [showCustomItemRow, setShowCustomItemRow] = useState(false);
@@ -360,6 +362,7 @@ export function RootLayout() {
       sku: string;
       name: string;
       price: number;
+      barcode: string | null;
       bling_id: string | null;
       is_active: boolean;
     }) => {
@@ -856,7 +859,7 @@ export function RootLayout() {
     }
 
     try {
-      const newProduct = await quickRegisterProduct(regName, regSku, parsedPrice);
+      const newProduct = await quickRegisterProduct(regName, regSku, parsedPrice, regBarcode.trim() || undefined);
       setLocalRegisteredProducts((prev) => [newProduct, ...prev]);
       showToast(`${newProduct.name} cadastrado com sucesso.`);
       setShowRegisterModal(false);
@@ -864,6 +867,7 @@ export function RootLayout() {
       setRegName("");
       setRegSku("");
       setRegPrice("");
+      setRegBarcode("");
 
       addToCart(newProduct);
       queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
@@ -1097,6 +1101,8 @@ export function RootLayout() {
     setEditSku,
     editPrice,
     setEditPrice,
+    editBarcode,
+    setEditBarcode,
     editBlingId,
     setEditBlingId,
     editIsActive,
@@ -1130,6 +1136,8 @@ export function RootLayout() {
     setRegSku,
     regPrice,
     setRegPrice,
+    regBarcode,
+    setRegBarcode,
     showCustomItemRow,
     setShowCustomItemRow,
     customName,
@@ -1239,15 +1247,25 @@ export function RootLayout() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">SKU (Código Interno)</label>
+                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">SKU</label>
                     <input
                       required
                       type="text"
                       value={regSku}
                       onChange={(e) => setRegSku(e.target.value)}
                       placeholder="EX: CAD12345"
+                      className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 text-sm focus:border-primary font-mono focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Cód. Barras</label>
+                    <input
+                      type="text"
+                      value={regBarcode}
+                      onChange={(e) => setRegBarcode(e.target.value)}
+                      placeholder="EX: 7891234567890"
                       className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 text-sm focus:border-primary font-mono focus:ring-1 focus:ring-primary"
                     />
                   </div>
@@ -1318,21 +1336,34 @@ export function RootLayout() {
                     name: editName.trim(),
                     sku: editSku.trim(),
                     price: parsedPrice,
+                    barcode: editBarcode.trim() || null,
                     bling_id: editBlingId.trim() || null,
                     is_active: editIsActive,
                   });
                 }}
                 className="p-6 space-y-4"
               >
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">SKU / Código de Barras</label>
-                  <input
-                    required
-                    type="text"
-                    value={editSku}
-                    onChange={(e) => setEditSku(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 text-sm focus:border-primary font-mono focus:ring-1 focus:ring-primary"
-                  />
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">SKU</label>
+                    <input
+                      required
+                      type="text"
+                      value={editSku}
+                      onChange={(e) => setEditSku(e.target.value)}
+                      className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 text-sm focus:border-primary font-mono focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Cód. Barras</label>
+                    <input
+                      type="text"
+                      value={editBarcode}
+                      onChange={(e) => setEditBarcode(e.target.value)}
+                      placeholder="EX: 7891234567890"
+                      className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 text-sm focus:border-primary font-mono focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">

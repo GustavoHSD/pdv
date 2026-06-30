@@ -179,12 +179,19 @@ export function ProductGrid() {
                         }`}>
                           {product.name}
                         </h4>
-                        {product.bling_id && (
-                          <span className="inline-flex items-center gap-1 mt-0.5 text-[10px] text-emerald-400 font-semibold uppercase tracking-wider">
-                            <LinkIcon className="w-2.5 h-2.5" />
-                            Bling ID: {product.bling_id}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2 mt-0.5">
+                          {product.barcode && (
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              {product.barcode}
+                            </span>
+                          )}
+                          {product.bling_id && (
+                            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-semibold uppercase tracking-wider">
+                              <LinkIcon className="w-2.5 h-2.5" />
+                              Bling ID: {product.bling_id}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3">

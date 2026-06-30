@@ -16,6 +16,7 @@ export function CatalogView() {
     setEditName,
     setEditSku,
     setEditPrice,
+    setEditBarcode,
     setEditBlingId,
     setEditIsActive,
     triggerBlingCatalogPull,
@@ -76,6 +77,7 @@ export function CatalogView() {
             <thead>
               <tr className="border-b border-white/5 bg-[#181919]/80 text-[10px] text-slate-400 font-bold uppercase tracking-wider font-mono sticky top-0 z-10">
                 <th className="px-6 py-4">SKU</th>
+                <th className="px-6 py-4">Cód. Barras</th>
                 <th className="px-6 py-4">Nome do Produto</th>
                 <th className="px-6 py-4">Preço</th>
                 <th className="px-6 py-4">Bling ID</th>
@@ -87,7 +89,7 @@ export function CatalogView() {
             <tbody className="divide-y divide-white/5 text-sm font-medium">
               {catalogPagedProducts.length === 0 && !isFetching ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-slate-500 font-mono">
+                  <td colSpan={8} className="px-6 py-12 text-center text-slate-500 font-mono">
                     Nenhum produto encontrado no catálogo
                   </td>
                 </tr>
@@ -96,6 +98,7 @@ export function CatalogView() {
                   {catalogPagedProducts.map((prod: any) => (
                     <tr key={prod.id} className={`hover:bg-white/2 transition-all ${!prod.is_active ? "opacity-60 bg-red-950/5" : ""}`}>
                       <td className="px-6 py-4 font-mono text-xs text-primary font-semibold">{prod.sku}</td>
+                      <td className="px-6 py-4 font-mono text-xs text-slate-500">{prod.barcode || "—"}</td>
                       <td className="px-6 py-4 text-slate-200">{prod.name}</td>
                       <td className="px-6 py-4 font-mono text-slate-300">{formatCurrency(prod.price)}</td>
                       <td className="px-6 py-4 font-mono text-xs text-slate-400">
@@ -123,6 +126,7 @@ export function CatalogView() {
                             setEditName(prod.name);
                             setEditSku(prod.sku);
                             setEditPrice((prod.price / 100).toFixed(2).replace(".", ","));
+                            setEditBarcode(prod.barcode || "");
                             setEditBlingId(prod.bling_id || "");
                             setEditIsActive(prod.is_active);
                           }}
@@ -147,7 +151,7 @@ export function CatalogView() {
                   {/* Bottom/Initial Loading spinner */}
                   {(isFetching || isFetchingNextPage) && (
                     <tr>
-                      <td colSpan={7} className="px-6 py-4 text-center text-slate-400 font-mono text-xs">
+                      <td colSpan={8} className="px-6 py-4 text-center text-slate-400 font-mono text-xs">
                         <div className="flex items-center justify-center gap-2">
                           <RefreshCw className="w-4 h-4 animate-spin text-primary" />
                           <span>Carregando produtos...</span>

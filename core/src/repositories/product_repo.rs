@@ -17,7 +17,7 @@ impl SqliteProductRepository {
 impl ProductRepository for SqliteProductRepository {
     async fn get_all(&self) -> Result<Vec<Product>, sqlx::Error> {
         let products = sqlx::query_as::<_, Product>(
-            "SELECT id, sku, name, price, bling_id, is_active, created_at, updated_at, last_bling_sync \
+            "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
              FROM products ORDER BY name ASC"
         )
         .fetch_all(&self.pool)
@@ -27,7 +27,7 @@ impl ProductRepository for SqliteProductRepository {
 
     async fn find_by_id(&self, id: &str) -> Result<Option<Product>, sqlx::Error> {
         let product = sqlx::query_as::<_, Product>(
-            "SELECT id, sku, name, price, bling_id, is_active, created_at, updated_at, last_bling_sync \
+            "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
              FROM products WHERE id = ?"
         )
         .bind(id)
@@ -38,7 +38,7 @@ impl ProductRepository for SqliteProductRepository {
 
     async fn find_by_sku(&self, sku: &str) -> Result<Option<Product>, sqlx::Error> {
         let product = sqlx::query_as::<_, Product>(
-            "SELECT id, sku, name, price, bling_id, is_active, created_at, updated_at, last_bling_sync \
+            "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
              FROM products WHERE sku = ?"
         )
         .bind(sku)
@@ -52,7 +52,7 @@ impl ProductRepository for SqliteProductRepository {
         if trimmed.is_empty() {
             // For search, only return active products
             return sqlx::query_as::<_, Product>(
-                "SELECT id, sku, name, price, bling_id, is_active, created_at, updated_at, last_bling_sync \
+                "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
                  FROM products WHERE is_active = 1 ORDER BY name ASC"
             )
             .fetch_all(&self.pool)
@@ -72,7 +72,7 @@ impl ProductRepository for SqliteProductRepository {
 
         if fts_query.is_empty() {
             return sqlx::query_as::<_, Product>(
-                "SELECT id, sku, name, price, bling_id, is_active, created_at, updated_at, last_bling_sync \
+                "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
                  FROM products WHERE is_active = 1 ORDER BY name ASC"
             )
             .fetch_all(&self.pool)
@@ -81,7 +81,7 @@ impl ProductRepository for SqliteProductRepository {
 
         // Try FTS search. Only join active products
         let results = sqlx::query_as::<_, Product>(
-            "SELECT p.id, p.sku, p.name, p.price, p.bling_id, p.is_active, p.created_at, p.updated_at, p.last_bling_sync \
+            "SELECT p.id, p.sku, p.name, p.price, p.barcode, p.bling_id, p.is_active, p.created_at, p.updated_at, p.last_bling_sync \
              FROM products_fts f \
              JOIN products p ON p.rowid = f.rowid \
              WHERE products_fts MATCH ? AND p.is_active = 1 \
@@ -100,11 +100,12 @@ impl ProductRepository for SqliteProductRepository {
                 // Fallback query (checking active products only)
                 let like_query = format!("%{}%", trimmed);
                 sqlx::query_as::<_, Product>(
-                    "SELECT id, sku, name, price, bling_id, is_active, created_at, updated_at, last_bling_sync \
+                    "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
                      FROM products \
-                     WHERE (name LIKE ? OR sku LIKE ?) AND is_active = 1 \
+                     WHERE (name LIKE ? OR sku LIKE ? OR barcode LIKE ?) AND is_active = 1 \
                      ORDER BY name ASC LIMIT 100"
                 )
+                .bind(&like_query)
                 .bind(&like_query)
                 .bind(&like_query)
                 .fetch_all(&self.pool)
@@ -115,12 +116,13 @@ impl ProductRepository for SqliteProductRepository {
 
     async fn insert(&self, product: &Product) -> Result<(), sqlx::Error> {
         sqlx::query(
-            "INSERT INTO products (id, sku, name, price, bling_id, is_active, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
+            "INSERT INTO products (id, sku, name, price, barcode, bling_id, is_active, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)"
         )
         .bind(&product.id)
         .bind(&product.sku)
         .bind(&product.name)
         .bind(product.price)
+        .bind(&product.barcode)
         .bind(&product.bling_id)
         .bind(product.is_active)
         .execute(&self.pool)
@@ -130,14 +132,15 @@ impl ProductRepository for SqliteProductRepository {
 
     async fn upsert(&self, product: &Product) -> Result<(), sqlx::Error> {
         sqlx::query(
-            "INSERT INTO products (id, sku, name, price, bling_id, is_active, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP) \
-             ON CONFLICT(sku) DO UPDATE SET name=excluded.name, price=excluded.price, bling_id=excluded.bling_id, is_active=excluded.is_active, updated_at=CURRENT_TIMESTAMP \
-             ON CONFLICT(bling_id) DO UPDATE SET sku=excluded.sku, name=excluded.name, price=excluded.price, is_active=excluded.is_active, updated_at=CURRENT_TIMESTAMP"
+            "INSERT INTO products (id, sku, name, price, barcode, bling_id, is_active, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP) \
+             ON CONFLICT(sku) DO UPDATE SET name=excluded.name, price=excluded.price, barcode=excluded.barcode, bling_id=excluded.bling_id, is_active=excluded.is_active, updated_at=CURRENT_TIMESTAMP \
+             ON CONFLICT(bling_id) DO UPDATE SET sku=excluded.sku, name=excluded.name, price=excluded.price, barcode=excluded.barcode, is_active=excluded.is_active, updated_at=CURRENT_TIMESTAMP"
         )
         .bind(&product.id)
         .bind(&product.sku)
         .bind(&product.name)
         .bind(product.price)
+        .bind(&product.barcode)
         .bind(&product.bling_id)
         .bind(product.is_active)
         .execute(&self.pool)
@@ -157,11 +160,12 @@ impl ProductRepository for SqliteProductRepository {
 
     async fn update(&self, product: &Product) -> Result<(), sqlx::Error> {
         sqlx::query(
-            "UPDATE products SET sku = ?, name = ?, price = ?, bling_id = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+            "UPDATE products SET sku = ?, name = ?, price = ?, barcode = ?, bling_id = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
         )
         .bind(&product.sku)
         .bind(&product.name)
         .bind(product.price)
+        .bind(&product.barcode)
         .bind(&product.bling_id)
         .bind(product.is_active)
         .bind(&product.id)
@@ -214,11 +218,12 @@ impl ProductRepository for SqliteProductRepository {
             };
 
             sqlx::query(
-                "UPDATE products SET sku = ?, name = ?, price = ?, bling_id = ?, is_active = ?, last_bling_sync = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                "UPDATE products SET sku = ?, name = ?, price = ?, barcode = ?, bling_id = ?, is_active = ?, last_bling_sync = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
             )
             .bind(&product.sku)
             .bind(&product.name)
             .bind(price_to_update)
+            .bind(&product.barcode)
             .bind(&product.bling_id)
             .bind(product.is_active)
             .bind(id)
@@ -227,12 +232,13 @@ impl ProductRepository for SqliteProductRepository {
         } else {
             // Insert new entry
             sqlx::query(
-                "INSERT INTO products (id, sku, name, price, bling_id, is_active, last_bling_sync, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                "INSERT INTO products (id, sku, name, price, barcode, bling_id, is_active, last_bling_sync, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
             )
             .bind(&product.id)
             .bind(&product.sku)
             .bind(&product.name)
             .bind(product.price)
+            .bind(&product.barcode)
             .bind(&product.bling_id)
             .bind(product.is_active)
             .execute(&self.pool)
@@ -251,7 +257,7 @@ impl ProductRepository for SqliteProductRepository {
         let products = if let Some(ref search_term) = search {
             let like_term = format!("%{}%", search_term.trim());
             sqlx::query_as::<_, Product>(
-                "SELECT id, sku, name, price, bling_id, is_active, created_at, updated_at, last_bling_sync \
+                "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
                  FROM products \
                  WHERE (name LIKE ? OR sku LIKE ?) \
                  ORDER BY name ASC \
@@ -265,7 +271,7 @@ impl ProductRepository for SqliteProductRepository {
             .await?
         } else {
             sqlx::query_as::<_, Product>(
-                "SELECT id, sku, name, price, bling_id, is_active, created_at, updated_at, last_bling_sync \
+                "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
                  FROM products \
                  ORDER BY name ASC \
                  LIMIT ? OFFSET ?"

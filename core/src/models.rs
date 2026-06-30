@@ -7,6 +7,7 @@ pub struct Product {
     pub sku: String,
     pub name: String,
     pub price: i64, // Stored in cents
+    pub barcode: Option<String>,
     pub bling_id: Option<String>,
     pub is_active: bool,
     pub created_at: Option<NaiveDateTime>,

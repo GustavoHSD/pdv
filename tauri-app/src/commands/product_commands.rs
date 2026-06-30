@@ -10,6 +10,7 @@ pub struct ProductInput {
     pub name: String,
     pub sku: String,
     pub price: i64, // In cents
+    pub barcode: Option<String>,
 }
 
 #[tauri::command]
@@ -54,6 +55,7 @@ pub async fn quick_register_product(
         sku: payload.sku,
         name: payload.name,
         price: payload.price,
+        barcode: payload.barcode,
         bling_id: None,
         is_active: true,
         created_at: None,

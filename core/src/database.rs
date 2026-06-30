@@ -27,6 +27,7 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             sku TEXT UNIQUE NOT NULL,
             name TEXT NOT NULL,
             price INTEGER NOT NULL,
+            barcode TEXT,
             bling_id TEXT UNIQUE,
             is_active INTEGER DEFAULT 1 NOT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -42,6 +43,7 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let _ = sqlx::query("ALTER TABLE products ADD COLUMN updated_at DATETIME;").execute(&mut *tx).await;
     let _ = sqlx::query("UPDATE products SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL;").execute(&mut *tx).await;
     let _ = sqlx::query("ALTER TABLE products ADD COLUMN last_bling_sync DATETIME;").execute(&mut *tx).await;
+    let _ = sqlx::query("ALTER TABLE products ADD COLUMN barcode TEXT;").execute(&mut *tx).await;
     let _ = sqlx::query("ALTER TABLE sales ADD COLUMN payment_method TEXT;").execute(&mut *tx).await;
     let _ = sqlx::query("ALTER TABLE sales ADD COLUMN discount_cents INTEGER DEFAULT 0;").execute(&mut *tx).await;
 
@@ -125,12 +127,17 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .execute(&mut *tx)
         .await?;
 
-    // Create virtual table products_fts
+    // Drop and recreate FTS5 virtual table to include barcode
+    sqlx::query("DROP TABLE IF EXISTS products_fts;")
+        .execute(&mut *tx)
+        .await?;
+
     sqlx::query(
-        "CREATE VIRTUAL TABLE IF NOT EXISTS products_fts USING fts5(
+        "CREATE VIRTUAL TABLE products_fts USING fts5(
             id UNINDEXED,
             sku,
             name,
+            barcode,
             content='products',
             content_rowid='rowid'
         );"
@@ -145,7 +152,7 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 
     sqlx::query(
         "CREATE TRIGGER trg_products_ai AFTER INSERT ON products WHEN new.is_active = 1 BEGIN
-            INSERT INTO products_fts(rowid, id, sku, name) VALUES (new.rowid, new.id, new.sku, new.name);
+            INSERT INTO products_fts(rowid, id, sku, name, barcode) VALUES (new.rowid, new.id, new.sku, new.name, new.barcode);
         END;"
     )
     .execute(&mut *tx)
@@ -157,7 +164,7 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 
     sqlx::query(
         "CREATE TRIGGER trg_products_ad AFTER DELETE ON products WHEN old.is_active = 1 BEGIN
-            INSERT INTO products_fts(products_fts, rowid, id, sku, name) VALUES('delete', old.rowid, old.id, old.sku, old.name);
+            INSERT INTO products_fts(products_fts, rowid, id, sku, name, barcode) VALUES('delete', old.rowid, old.id, old.sku, old.name, old.barcode);
         END;"
     )
     .execute(&mut *tx)
@@ -169,11 +176,11 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 
     sqlx::query(
         "CREATE TRIGGER trg_products_au AFTER UPDATE ON products BEGIN
-            INSERT INTO products_fts(products_fts, rowid, id, sku, name)
-            SELECT 'delete', old.rowid, old.id, old.sku, old.name WHERE old.is_active = 1;
+            INSERT INTO products_fts(products_fts, rowid, id, sku, name, barcode)
+            SELECT 'delete', old.rowid, old.id, old.sku, old.name, old.barcode WHERE old.is_active = 1;
             
-            INSERT INTO products_fts(rowid, id, sku, name)
-            SELECT new.rowid, new.id, new.sku, new.name WHERE new.is_active = 1;
+            INSERT INTO products_fts(rowid, id, sku, name, barcode)
+            SELECT new.rowid, new.id, new.sku, new.name, new.barcode WHERE new.is_active = 1;
         END;"
     )
     .execute(&mut *tx)

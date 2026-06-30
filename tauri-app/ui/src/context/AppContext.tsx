@@ -26,6 +26,8 @@ export interface AppContextType {
   setEditSku: React.Dispatch<React.SetStateAction<string>>;
   editPrice: string;
   setEditPrice: React.Dispatch<React.SetStateAction<string>>;
+  editBarcode: string;
+  setEditBarcode: React.Dispatch<React.SetStateAction<string>>;
   editBlingId: string;
   setEditBlingId: React.Dispatch<React.SetStateAction<string>>;
   editIsActive: boolean;
@@ -59,6 +61,8 @@ export interface AppContextType {
   setRegSku: React.Dispatch<React.SetStateAction<string>>;
   regPrice: string;
   setRegPrice: React.Dispatch<React.SetStateAction<string>>;
+  regBarcode: string;
+  setRegBarcode: React.Dispatch<React.SetStateAction<string>>;
   showCustomItemRow: boolean;
   setShowCustomItemRow: React.Dispatch<React.SetStateAction<boolean>>;
   customName: string;

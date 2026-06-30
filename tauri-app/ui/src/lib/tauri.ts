@@ -5,6 +5,7 @@ export interface Product {
   sku: string;
   name: string;
   price: number; // in cents
+  barcode: string | null;
   bling_id: string | null;
   is_active: boolean;
   created_at: string | null;
@@ -29,8 +30,8 @@ export async function searchProducts(query: string): Promise<Product[]> {
   return invoke<Product[]>("search_products", { query });
 }
 
-export async function quickRegisterProduct(name: string, sku: string, price: number): Promise<Product> {
-  return invoke<Product>("quick_register_product", { payload: { name, sku, price } });
+export async function quickRegisterProduct(name: string, sku: string, price: number, barcode?: string): Promise<Product> {
+  return invoke<Product>("quick_register_product", { payload: { name, sku, price, barcode: barcode || null } });
 }
 
 export async function processSale(items: SaleItemInput[], paymentMethod: string | null, discountCents?: number): Promise<void> {
@@ -89,6 +90,7 @@ export async function updateProduct(payload: {
   sku: string;
   name: string;
   price: number;
+  barcode: string | null;
   bling_id: string | null;
   is_active: boolean;
 }): Promise<void> {
