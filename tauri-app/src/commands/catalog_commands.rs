@@ -1,7 +1,9 @@
 use crate::AppState;
 use crate::commands::CommandError;
 use core_pdv::models::Product;
+use core_pdv::services::bling_service::BlingSyncProgress;
 use tauri::State;
+use tauri::ipc::Channel;
 
 #[derive(Debug, serde::Deserialize)]
 pub struct UpdateProductPayload {
@@ -12,13 +14,6 @@ pub struct UpdateProductPayload {
     pub barcode: Option<String>,
     pub bling_id: Option<String>,
     pub is_active: bool,
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct BlingSyncProgress {
-    pub status: String, // "started", "processing", "completed", "failed"
-    pub progress: f64,   // 0.0 to 1.0
-    pub message: String,
 }
 
 #[tauri::command]
@@ -120,10 +115,9 @@ pub async fn link_bling_id(
 
 #[tauri::command]
 pub async fn trigger_bling_catalog_pull(
-    app_handle: tauri::AppHandle,
+    channel: Channel<BlingSyncProgress>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    // Check if integration is enabled
     let enabled = get_integration_enabled(state.clone()).await?;
     if !enabled {
         return Err(CommandError {
@@ -134,50 +128,76 @@ pub async fn trigger_bling_catalog_pull(
     let bling_service = state.inner().bling_service.clone();
 
     tauri::async_runtime::spawn(async move {
-        use tauri::Emitter;
-
-        let _ = app_handle.emit(
-            "bling-sync-progress",
+        let _ = channel.send(
             BlingSyncProgress {
                 status: "started".to_string(),
                 progress: 0.0,
-                message: "Starting catalog synchronization...".to_string(),
+                message: "Iniciando sincronização do catálogo...".to_string(),
             },
         );
 
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        let _ = app_handle.emit(
-            "bling-sync-progress",
+        let _ = channel.send(
             BlingSyncProgress {
                 status: "processing".to_string(),
                 progress: 0.5,
-                message: "Fetching catalog from Bling ERP...".to_string(),
+                message: "Buscando catálogo do Bling ERP...".to_string(),
             },
         );
         match bling_service.import_products().await {
             Ok(count) => {
-                let _ = app_handle.emit(
-                    "bling-sync-progress",
+                let _ = channel.send(
                     BlingSyncProgress {
                         status: "completed".to_string(),
                         progress: 1.0,
-                        message: format!("Successfully synced {} products from Bling.", count),
+                        message: format!("{} produtos sincronizados do Bling com sucesso.", count),
                     },
                 );
             }
             Err(err) => {
-                let _ = app_handle.emit(
-                    "bling-sync-progress",
+                let _ = channel.send(
                     BlingSyncProgress {
                         status: "failed".to_string(),
                         progress: 1.0,
-                        message: format!("Bling sync failed: {}", err),
+                        message: format!("Sincronização Bling falhou: {}", err),
                     },
                 );
             }
         }
     });
 
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn test_channel(
+    channel: Channel<BlingSyncProgress>,
+) -> Result<(), CommandError> {
+    tokio::spawn(async move {
+        let _ = channel.send(BlingSyncProgress {
+            status: "started".to_string(),
+            progress: 0.0,
+            message: "Teste iniciado".to_string(),
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let _ = channel.send(BlingSyncProgress {
+            status: "processing".to_string(),
+            progress: 0.3,
+            message: "Passo 1/3 concluído".to_string(),
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let _ = channel.send(BlingSyncProgress {
+            status: "processing".to_string(),
+            progress: 0.6,
+            message: "Passo 2/3 concluído".to_string(),
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let _ = channel.send(BlingSyncProgress {
+            status: "completed".to_string(),
+            progress: 1.0,
+            message: "Teste de canal concluído com sucesso!".to_string(),
+        });
+    });
     Ok(())
 }
 
@@ -371,4 +391,73 @@ pub async fn fetch_bling_deposits(
     state.bling_service.fetch_deposits().await.map_err(|e| CommandError {
         message: e,
     })
+}
+
+#[tauri::command]
+pub async fn sync_single_catalog_product(
+    product_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    let product = state
+        .product_repo
+        .find_by_id(&product_id)
+        .await?
+        .ok_or_else(|| CommandError {
+            message: "Produto não encontrado".to_string(),
+        })?;
+
+    let bling_id = product.bling_id.clone().ok_or_else(|| CommandError {
+        message: "Produto não está vinculado ao Bling (sem bling_id)".to_string(),
+    })?;
+
+    log::info!("Sincronizando produto {} (bling_id: {}) do Bling", product_id, bling_id);
+
+    state
+        .bling_service
+        .sync_single_product(&bling_id)
+        .await
+        .map_err(|e| CommandError { message: e })?;
+
+    // Update last_bling_sync locally
+    let mut updated = product;
+    updated.last_bling_sync = Some(sqlx::types::chrono::Utc::now().naive_utc());
+    state.product_repo.update(&updated).await?;
+
+    log::info!("Produto {} sincronizado do Bling com sucesso", product_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn sync_barcode_to_bling(
+    product_id: String,
+    barcode: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    let product = state
+        .product_repo
+        .find_by_id(&product_id)
+        .await?
+        .ok_or_else(|| CommandError {
+            message: "Produto não encontrado".to_string(),
+        })?;
+
+    let bling_id = product.bling_id.clone().ok_or_else(|| CommandError {
+        message: "Produto não está vinculado ao Bling (sem bling_id)".to_string(),
+    })?;
+
+    log::info!("Sincronizando barcode do produto {} (bling_id: {}) para Bling", product_id, bling_id);
+
+    state
+        .bling_service
+        .update_product_barcode(&bling_id, barcode.as_deref())
+        .await
+        .map_err(|e| CommandError { message: e })?;
+
+    // Update last_bling_sync locally
+    let mut updated = product;
+    updated.last_bling_sync = Some(sqlx::types::chrono::Utc::now().naive_utc());
+    state.product_repo.update(&updated).await?;
+
+    log::info!("Barcode do produto {} sincronizado com Bling com sucesso", product_id);
+    Ok(())
 }

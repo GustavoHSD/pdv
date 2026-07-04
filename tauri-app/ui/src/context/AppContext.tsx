@@ -74,7 +74,8 @@ export interface AppContextType {
   customNameRef: React.RefObject<HTMLInputElement | null>;
   toasts: any[];
   setToasts: React.Dispatch<React.SetStateAction<any[]>>;
-  showToast: (message: string, type?: "success" | "error" | "info", detail?: string) => void;
+  showToast: (message: string, type?: "success" | "error" | "info", detail?: string) => string;
+  updateToast: (id: string, updates: { message?: string; progress?: number; type?: "success" | "error" | "info" }) => void;
   selectedIndex: number;
   setSelectedIndex: React.Dispatch<React.SetStateAction<number>>;
   dashboardStartDate: string | null;
@@ -99,6 +100,8 @@ export interface AppContextType {
   toggleStatusMutation: any;
   updateProductMutation: any;
   linkBlingIdMutation: any;
+  syncBarcodeToBlingMutation: any;
+  syncSingleProductMutation: any;
   todaysSales: any[];
   dashboardSummary: DashboardSummaryDto | undefined;
   hourlyAnalytics: any[];

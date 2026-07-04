@@ -3,6 +3,7 @@ use crate::repositories::{ProductRepository, SaleRepository};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::time::Duration;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -10,6 +11,13 @@ pub struct BlingSyncSummary {
     pub imported_products: usize,
     pub synchronized_sales: usize,
     pub total_amount_synced: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BlingSyncProgress {
+    pub status: String,
+    pub progress: f64,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,6 +32,31 @@ struct BlingProductData {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BlingProductResponse {
     pub data: Option<Vec<BlingProductData>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingProductDetailResponse {
+    pub data: BlingProductDetailData,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingProductDetailData {
+    pub id: Option<i64>,
+    pub nome: String,
+    pub codigo: String,
+    pub preco: f64,
+    pub gtin: Option<String>,
+    pub formato: Option<String>,
+    pub variacoes: Option<Vec<BlingVariationData>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct BlingVariationData {
+    pub id: Option<i64>,
+    pub nome: String,
+    pub codigo: String,
+    pub preco: f64,
+    pub gtin: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -384,7 +417,69 @@ impl BlingService {
         Ok(())
     }
 
+    async fn send_with_retry(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, String> {
+        let mut attempt = 0;
+        let max_retries = 3;
+        loop {
+            let req = request.try_clone().ok_or("Request cannot be cloned")?;
+            let response = req.send().await.map_err(|e| format!("HTTP request failed: {}", e))?;
+
+            if response.status() == 429 && attempt < max_retries {
+                attempt += 1;
+                let retry_after = response
+                    .headers()
+                    .get("Retry-After")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(2u64.pow(attempt));
+                tokio::time::sleep(Duration::from_secs(retry_after)).await;
+                continue;
+            }
+
+            return Ok(response);
+        }
+    }
+
+    async fn fetch_product_detail(
+        &self,
+        access_token: &str,
+        product_id: i64,
+    ) -> Result<BlingProductDetailData, String> {
+        let url = format!("{}/produtos/{}", self.api_url, product_id);
+        let response = self
+            .send_with_retry(
+                self.client
+                    .get(&url)
+                    .bearer_auth(access_token),
+            )
+            .await?;
+
+        if !response.status().is_success() {
+            let status = response.status();
+            let body = response.text().await.unwrap_or_default();
+            return Err(format!(
+                "Bling API error for product {}: {}. {}",
+                product_id, status, body
+            ));
+        }
+
+        let detail = response
+            .json::<BlingProductDetailResponse>()
+            .await
+            .map_err(|e| format!("Failed to parse product detail for {}: {}", product_id, e))?;
+
+        Ok(detail.data)
+    }
+
     pub async fn import_products(&self) -> Result<usize, String> {
+        // Rebuild FTS index to recover from any virtual table corruption
+        let _ = sqlx::query("INSERT INTO products_fts(products_fts) VALUES('rebuild')")
+            .execute(&self.pool)
+            .await;
+
         let access_token = self.get_valid_access_token().await?;
 
         let mut page = 1;
@@ -397,13 +492,12 @@ impl BlingService {
                 .client
                 .get(&url)
                 .bearer_auth(&access_token)
-                .query(&[("pagina", page), ("limite", limit)])
+                .query(&[("page", page), ("limit", limit)])
                 .send()
                 .await
                 .map_err(|e| format!("HTTP request failed: {}", e))?;
 
             if !response.status().is_success() {
-                // If we get an error or reach the end of pages (some APIs return 404 or 204 at end)
                 if response.status() == 404 || response.status() == 204 {
                     break;
                 }
@@ -422,7 +516,7 @@ impl BlingService {
 
             let products_data = match body.data {
                 Some(data) => data,
-                None => break, // No more products
+                None => break,
             };
 
             if products_data.is_empty() {
@@ -430,14 +524,26 @@ impl BlingService {
             }
 
             for p_data in &products_data {
-                let price_cents = (p_data.preco * 100.0).round() as i64;
+                let pid = match p_data.id {
+                    Some(id) => id,
+                    None => continue,
+                };
+
+                tokio::time::sleep(Duration::from_millis(200)).await;
+
+                let detail = self
+                    .fetch_product_detail(&access_token, pid)
+                    .await
+                    .map_err(|e| format!("Failed to fetch detail for SKU {}: {}", p_data.codigo, e))?;
+
+                let price_cents = (detail.preco * 100.0).round() as i64;
                 let product = Product {
                     id: Uuid::new_v4().to_string(),
-                    sku: p_data.codigo.clone(),
-                    name: p_data.nome.clone(),
+                    sku: detail.codigo.clone(),
+                    name: detail.nome.clone(),
                     price: price_cents,
-                    barcode: p_data.gtin.clone(),
-                    bling_id: p_data.id.map(|id| id.to_string()),
+                    barcode: detail.gtin.clone(),
+                    bling_id: detail.id.map(|id| id.to_string()),
                     is_active: true,
                     created_at: None,
                     updated_at: None,
@@ -448,9 +554,37 @@ impl BlingService {
                     .upsert_from_bling(&product)
                     .await
                     .map_err(|e| format!("Database upsert failed for SKU {}: {}", product.sku, e))?;
+                total_imported += 1;
+
+                if let Some(variacoes) = detail.variacoes {
+                    for v in variacoes {
+                        let var_price_cents = (v.preco * 100.0).round() as i64;
+                        let var_product = Product {
+                            id: Uuid::new_v4().to_string(),
+                            sku: v.codigo.clone(),
+                            name: v.nome.clone(),
+                            price: var_price_cents,
+                            barcode: v.gtin.clone(),
+                            bling_id: v.id.map(|id| id.to_string()),
+                            is_active: true,
+                            created_at: None,
+                            updated_at: None,
+                            last_bling_sync: None,
+                        };
+                        self.product_repo
+                            .upsert_from_bling(&var_product)
+                            .await
+                            .map_err(|e| {
+                                format!(
+                                    "Database upsert failed for variation SKU {}: {}",
+                                    var_product.sku, e
+                                )
+                            })?;
+                        total_imported += 1;
+                    }
+                }
             }
 
-            total_imported += products_data.len();
             if products_data.len() < limit {
                 break;
             }
@@ -1203,6 +1337,90 @@ impl BlingService {
         }
 
         log::info!("[Bling] Lançamento de estoque concluído com sucesso.");
+        Ok(())
+    }
+
+    pub async fn update_product_barcode(
+        &self,
+        bling_id: &str,
+        gtin: Option<&str>,
+    ) -> Result<(), String> {
+        let access_token = self.get_valid_access_token().await?;
+        let url = format!("{}/produtos/{}", self.api_url, bling_id);
+
+        let payload = serde_json::json!({ "gtin": gtin });
+
+        log::info!("[Bling] Atualizando GTIN do produto {} via PATCH {}", bling_id, url);
+
+        let response = self
+            .client
+            .patch(&url)
+            .bearer_auth(&access_token)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Falha ao enviar PATCH para Bling: {}", e))?;
+
+        let status = response.status();
+        if !status.is_success() {
+            let body_text = response.text().await.unwrap_or_default();
+            let err_msg = format!("Erro da API Bling ao atualizar GTIN (HTTP {}): {}", status, body_text);
+            log::error!("[Bling] {}", err_msg);
+            return Err(err_msg);
+        }
+
+        log::info!("[Bling] GTIN do produto {} atualizado com sucesso no Bling.", bling_id);
+        Ok(())
+    }
+
+    pub async fn sync_single_product(&self, bling_id: &str) -> Result<(), String> {
+        let access_token = self.get_valid_access_token().await?;
+        let pid: i64 = bling_id.parse().map_err(|_| format!("Invalid Bling ID: {}", bling_id))?;
+
+        let detail = self.fetch_product_detail(&access_token, pid).await?;
+
+        let price_cents = (detail.preco * 100.0).round() as i64;
+        let product = Product {
+            id: Uuid::new_v4().to_string(),
+            sku: detail.codigo.clone(),
+            name: detail.nome.clone(),
+            price: price_cents,
+            barcode: detail.gtin.clone(),
+            bling_id: detail.id.map(|id| id.to_string()),
+            is_active: true,
+            created_at: None,
+            updated_at: None,
+            last_bling_sync: None,
+        };
+
+        self.product_repo
+            .upsert_from_bling(&product)
+            .await
+            .map_err(|e| format!("Database upsert failed for SKU {}: {}", product.sku, e))?;
+
+        if let Some(variacoes) = detail.variacoes {
+            for v in variacoes {
+                let var_price_cents = (v.preco * 100.0).round() as i64;
+                let var_product = Product {
+                    id: Uuid::new_v4().to_string(),
+                    sku: v.codigo.clone(),
+                    name: v.nome.clone(),
+                    price: var_price_cents,
+                    barcode: v.gtin.clone(),
+                    bling_id: v.id.map(|id| id.to_string()),
+                    is_active: true,
+                    created_at: None,
+                    updated_at: None,
+                    last_bling_sync: None,
+                };
+                self.product_repo
+                    .upsert_from_bling(&var_product)
+                    .await
+                    .map_err(|e| format!("Database upsert failed for variation SKU {}: {}", var_product.sku, e))?;
+            }
+        }
+
+        log::info!("[Bling] Produto {} sincronizado do Bling com sucesso.", bling_id);
         Ok(())
     }
 }

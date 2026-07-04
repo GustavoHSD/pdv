@@ -11,6 +11,7 @@ pub trait ProductRepository: Send + Sync {
     async fn find_by_id(&self, id: &str) -> Result<Option<Product>, sqlx::Error>;
     async fn find_by_sku(&self, sku: &str) -> Result<Option<Product>, sqlx::Error>;
     async fn search(&self, query: &str) -> Result<Vec<Product>, sqlx::Error>;
+    async fn find_by_barcode(&self, barcode: &str) -> Result<Option<Product>, sqlx::Error>;
     async fn insert(&self, product: &Product) -> Result<(), sqlx::Error>;
     async fn upsert(&self, product: &Product) -> Result<(), sqlx::Error>;
     async fn soft_delete(&self, id: &str) -> Result<(), sqlx::Error>;

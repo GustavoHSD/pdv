@@ -1,4 +1,5 @@
-import { Search, RefreshCw } from "lucide-react";
+import { Search, RefreshCw, Barcode } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useAppContext } from "../../../context/AppContext";
 
 export function CatalogView() {
@@ -22,7 +23,15 @@ export function CatalogView() {
     triggerBlingCatalogPull,
     isBlingEnabled,
     showToast,
+    syncSingleProductMutation,
   } = useAppContext();
+
+  const [hasBarcodeFilter, setHasBarcodeFilter] = useState(false);
+
+  const filteredProducts = useMemo(() => {
+    if (!hasBarcodeFilter) return catalogPagedProducts;
+    return catalogPagedProducts.filter((p: any) => p.barcode && p.barcode.trim() !== "");
+  }, [catalogPagedProducts, hasBarcodeFilter]);
 
   return (
     /* Catálogo Tab View */
@@ -45,6 +54,18 @@ export function CatalogView() {
               className="w-full pl-9 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-slate-200 text-xs focus:border-primary/60 focus:ring-1 focus:ring-primary/60 transition-all font-medium"
             />
           </div>
+          <button
+            onClick={() => setHasBarcodeFilter((v) => !v)}
+            className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              hasBarcodeFilter
+                ? "bg-[#fd8b00]/20 text-[#fd8b00] border-[#fd8b00]/40"
+                : "bg-white/5 text-slate-400 border-white/10 hover:text-slate-300"
+            }`}
+            title="Filtrar apenas produtos com código de barras"
+          >
+            <Barcode className="w-3.5 h-3.5" />
+            Cód. Barras
+          </button>
           <button
             onClick={() => {
               triggerBlingCatalogPull()
@@ -87,7 +108,7 @@ export function CatalogView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 text-sm font-medium">
-              {catalogPagedProducts.length === 0 && !isFetching ? (
+              {filteredProducts.length === 0 && !isFetching ? (
                 <tr>
                   <td colSpan={8} className="px-6 py-12 text-center text-slate-500 font-mono">
                     Nenhum produto encontrado no catálogo
@@ -95,7 +116,7 @@ export function CatalogView() {
                 </tr>
               ) : (
                 <>
-                  {catalogPagedProducts.map((prod: any) => (
+                  {filteredProducts.map((prod: any) => (
                     <tr key={prod.id} className={`hover:bg-white/2 transition-all ${!prod.is_active ? "opacity-60 bg-red-950/5" : ""}`}>
                       <td className="px-6 py-4 font-mono text-xs text-primary font-semibold">{prod.sku}</td>
                       <td className="px-6 py-4 font-mono text-xs text-slate-500">{prod.barcode || "—"}</td>
@@ -120,6 +141,16 @@ export function CatalogView() {
                         </button>
                       </td>
                       <td className="px-6 py-4 text-right space-x-3">
+                        {prod.bling_id && (
+                          <button
+                            onClick={() => syncSingleProductMutation.mutate(prod.id)}
+                            disabled={syncSingleProductMutation.isPending}
+                            className="text-xs text-slate-400 hover:text-primary transition-all font-bold cursor-pointer disabled:opacity-40"
+                            title="Sincronizar com Bling"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 inline ${syncSingleProductMutation.isPending ? "animate-spin" : ""}`} />
+                          </button>
+                        )}
                         <button
                           onClick={() => {
                             setEditingProduct(prod);

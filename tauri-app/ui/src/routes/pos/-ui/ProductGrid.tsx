@@ -1,5 +1,7 @@
-import { Search, X, Barcode, Keyboard, Sparkles, Plus, Link as LinkIcon } from "lucide-react";
+import { Search, X, Barcode, Sparkles, Plus, Link as LinkIcon } from "lucide-react";
 import { useAppContext } from "../../../context/AppContext";
+import { findProductByBarcode } from "../../../lib/tauri";
+import { useState, useRef, FormEvent } from "react";
 
 export function ProductGrid() {
   const {
@@ -23,42 +25,78 @@ export function ProductGrid() {
     parentRef,
     rowVirtualizer,
     setShowRegisterModal,
+    showToast,
   } = useAppContext();
+
+  const [barcodeInput, setBarcodeInput] = useState("");
+  const barcodeInputRef = useRef<HTMLInputElement>(null);
+
+  const handleBarcodeSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const code = barcodeInput.trim();
+    if (!code) return;
+    try {
+      const product = await findProductByBarcode(code);
+      if (product) {
+        addToCart(product);
+        setBarcodeInput("");
+        barcodeInputRef.current?.focus();
+      } else {
+        showToast(`Produto com código ${code} não encontrado.`, "error");
+      }
+    } catch {
+      showToast("Erro ao buscar produto.", "error");
+    }
+  };
 
   return (
     <div className="w-1/2 flex flex-col border-r border-white/5 bg-[#181919]/40">
       
-      {/* Search Header Wrapper */}
-      <div className="p-4 border-b border-white/5 bg-[#1c1d1d]/60 space-y-3">
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+      {/* Barcode Input Bar (primary) */}
+      <div className="p-4 border-b-2 border-b-primary/30 bg-[#1c1d1d]/60">
+        <form onSubmit={handleBarcodeSubmit} className="relative">
+          <Barcode className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-primary" />
           <input
-            ref={searchInputRef}
+            ref={barcodeInputRef}
+            autoFocus
             type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Pesquisar por SKU ou Nome do produto..."
-            className="w-full pl-12 pr-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-slate-100 placeholder-slate-500 focus:border-primary/60 focus:ring-1 focus:ring-primary/60 transition-all text-lg font-medium"
+            value={barcodeInput}
+            onChange={(e) => setBarcodeInput(e.target.value)}
+            placeholder="Ler código de barras..."
+            className="w-full pl-12 pr-12 py-4 bg-white/5 border-2 border-primary/40 rounded-xl text-slate-100 placeholder-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/40 transition-all text-xl font-bold tracking-wider"
           />
-          {searchQuery && (
+          {barcodeInput && (
             <button
-              onClick={() => setSearchQuery("")}
+              type="button"
+              onClick={() => { setBarcodeInput(""); barcodeInputRef.current?.focus(); }}
               className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
             >
               <X className="w-5 h-5" />
             </button>
           )}
-        </div>
+        </form>
+      </div>
 
-        <div className="flex justify-between items-center text-xs text-slate-400 font-mono">
-          <span className="flex items-center gap-1.5">
-            <Barcode className="w-3.5 h-3.5 text-primary" />
-            Filtro FTS ativado
-          </span>
-          <span className="flex items-center gap-1">
-            <Keyboard className="w-3.5 h-3.5 text-primary" />
-            Use setas ↑↓ e Enter no grid
-          </span>
+      {/* Search Header Wrapper (secondary) */}
+      <div className="px-4 py-2 border-b border-white/5 bg-[#181919]/30">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Pesquisar por SKU ou Nome..."
+            className="w-full pl-9 pr-3 py-2 bg-white/5 border border-white/10 rounded-lg text-slate-100 placeholder-slate-600 focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-all text-sm"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 

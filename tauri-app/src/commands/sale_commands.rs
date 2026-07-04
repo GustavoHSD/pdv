@@ -1,9 +1,10 @@
 use crate::AppState;
 use crate::commands::CommandError;
 use core_pdv::services::checkout_service::SaleItemInput;
-use core_pdv::services::bling_service::{BlingSyncSummary, SyncMode};
+use core_pdv::services::bling_service::{BlingSyncProgress, BlingSyncSummary, SyncMode};
 use core_pdv::models::{Sale, SaleItem};
 use tauri::State;
+use tauri::ipc::Channel;
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SaleWithItems {
@@ -24,9 +25,9 @@ pub async fn process_sale(
 
 #[tauri::command]
 pub async fn trigger_bling_products_sync(
+    channel: Channel<BlingSyncProgress>,
     state: State<'_, AppState>,
 ) -> Result<BlingSyncSummary, CommandError> {
-    // Check if integration is enabled
     let enabled = crate::commands::catalog_commands::get_integration_enabled(state.clone()).await?;
     if !enabled {
         return Err(CommandError {
@@ -34,8 +35,36 @@ pub async fn trigger_bling_products_sync(
         });
     }
 
-    // Call real service for products import
-    let imported_products = state.bling_service.import_products().await?;
+    let _ = channel.send(BlingSyncProgress {
+        status: "started".to_string(),
+        progress: 0.0,
+        message: "Iniciando importação de produtos do Bling...".to_string(),
+    });
+
+    let _ = channel.send(BlingSyncProgress {
+        status: "processing".to_string(),
+        progress: 0.5,
+        message: "Importando produtos do Bling ERP...".to_string(),
+    });
+
+    let imported_products = match state.bling_service.import_products().await {
+        Ok(count) => {
+            let _ = channel.send(BlingSyncProgress {
+                status: "completed".to_string(),
+                progress: 1.0,
+                message: format!("{} produtos importados do Bling com sucesso.", count),
+            });
+            count
+        }
+        Err(err) => {
+            let _ = channel.send(BlingSyncProgress {
+                status: "failed".to_string(),
+                progress: 1.0,
+                message: format!("Importação de produtos falhou: {}", err),
+            });
+            return Err(CommandError { message: err });
+        }
+    };
 
     Ok(BlingSyncSummary {
         imported_products,

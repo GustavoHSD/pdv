@@ -1,5 +1,6 @@
-import { RefreshCw, Link as LinkIcon, Info } from "lucide-react";
+import { RefreshCw, Link as LinkIcon, Info, Bug } from "lucide-react";
 import { useAppContext } from "../../../context/AppContext";
+import { testChannel } from "../../../lib/tauri";
 
 export function BlingView() {
   const {
@@ -69,6 +70,16 @@ export function BlingView() {
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Atualizar Bling ERP
+            </button>
+            <button
+              onClick={() => testChannel((progress) => {
+                showToast(`[${progress.status}] ${progress.message}`, "info");
+              })}
+              className="flex items-center gap-2 px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl text-xs font-bold transition-all cursor-pointer border border-white/10"
+              title="Test Channel"
+            >
+              <Bug className="w-3.5 h-3.5" />
+              Test Channel
             </button>
           </div>
         </div>

@@ -18,7 +18,6 @@ import {
   AlertTriangle,
   Loader2
 } from "lucide-react";
-import { listen } from "@tauri-apps/api/event";
 import { onOpenUrl, getCurrent } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
@@ -42,6 +41,8 @@ import {
   updateProduct,
   linkBlingId,
   checkBlingIntegration,
+  syncBarcodeToBling,
+  syncSingleCatalogProduct,
   Product,
   SaleItemInput,
   getDashboardSummary,
@@ -65,6 +66,7 @@ interface Toast {
   message: string;
   type: "success" | "error" | "info";
   detail?: string;
+  progress?: number;
 }
 
 export function RootLayout() {
@@ -165,10 +167,25 @@ export function RootLayout() {
   const showToast = (message: string, type: "success" | "error" | "info" = "success", detail?: string) => {
     const id = Math.random().toString(36).substr(2, 9);
     setToasts((prev) => [...prev, { id, message, type, detail }]);
-    const duration = detail ? 10000 : 4000;
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, duration);
+    if (!detail) {
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4000);
+    }
+    return id;
+  };
+
+  const updateToast = (id: string, updates: { message?: string; progress?: number; type?: "success" | "error" | "info" }) => {
+    setToasts((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, ...updates } : t
+      )
+    );
+    if (updates.progress !== undefined && updates.progress >= 1) {
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 2000);
+    }
   };
 
   // Keyboard navigation for search results
@@ -355,6 +372,21 @@ export function RootLayout() {
     }
   });
 
+  const syncSingleProductMutation = useMutation({
+    mutationFn: async (productId: string) => {
+      await syncSingleCatalogProduct(productId);
+    },
+    onSuccess: () => {
+      showToast("Produto sincronizado com Bling.");
+      queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
+      queryClient.invalidateQueries({ queryKey: ["catalog-products-paged"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+    },
+    onError: (err: any) => {
+      showToast(err.message || "Erro ao sincronizar produto", "error");
+    }
+  });
+
   // Update Product Mutation
   const updateProductMutation = useMutation({
     mutationFn: async (payload: {
@@ -380,6 +412,22 @@ export function RootLayout() {
     }
   });
 
+  // Sync Barcode to Bling Mutation
+  const syncBarcodeToBlingMutation = useMutation({
+    mutationFn: async ({ productId, barcode }: { productId: string; barcode: string | null }) => {
+      await syncBarcodeToBling(productId, barcode);
+    },
+    onSuccess: () => {
+      showToast("Código de barras enviado para o Bling com sucesso.");
+      queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
+      queryClient.invalidateQueries({ queryKey: ["catalog-products-paged"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+    },
+    onError: (err: any) => {
+      showToast(err.message || "Erro ao enviar código de barras para o Bling", "error");
+    }
+  });
+
   // Link Bling ID Mutation
   const linkBlingIdMutation = useMutation({
     mutationFn: async ({ productId, blingId }: { productId: string; blingId: string }) => {
@@ -397,35 +445,6 @@ export function RootLayout() {
       showToast(err.message || "Erro ao efetuar vínculo", "error");
     }
   });
-
-  // Background catalog pull listener
-  useEffect(() => {
-    let unlistenFn: (() => void) | undefined;
-    
-    listen("bling-sync-progress", (event: any) => {
-      const payload = event.payload as { status: string; progress: number; message: string };
-      if (payload.status === "started") {
-        showToast(payload.message, "info");
-      } else if (payload.status === "processing") {
-        showToast(payload.message, "info");
-      } else if (payload.status === "completed") {
-        showToast(payload.message, "success");
-        queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
-        queryClient.invalidateQueries({ queryKey: ["catalog-products-paged"] });
-        queryClient.invalidateQueries({ queryKey: ["products"] });
-      } else if (payload.status === "failed") {
-        showToast(payload.message, "error");
-      }
-    }).then((fn) => {
-      unlistenFn = fn;
-    });
-
-    return () => {
-      if (unlistenFn) {
-        unlistenFn();
-      }
-    };
-  }, [queryClient]);
 
   // Ref to track if the initial launch deep link has already been processed
   const initialLinkProcessedRef = useRef(false);
@@ -527,13 +546,6 @@ export function RootLayout() {
     const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
     return { totalAmount, totalItems };
   }, [cart]);
-
-  // Auto-focus search on boot
-  useEffect(() => {
-    if (searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
-  }, []);
 
   // Generate and draw PIX QR Code when PIX option is selected in the payment modal
   useEffect(() => {
@@ -880,17 +892,25 @@ export function RootLayout() {
   // Trigger ERP Bling Products Synchronization
   const handleSyncProducts = async () => {
     setIsSyncing(true);
-    showToast("Importando produtos do Bling ERP...", "info");
     try {
-      const res = await triggerBlingProductsSync();
+      let toastId: string | null = null;
+      const res = await triggerBlingProductsSync((progress) => {
+        if (progress.status === "started") {
+          toastId = showToast(progress.message, "info");
+        } else if (progress.status === "processing") {
+          if (toastId) updateToast(toastId, { message: progress.message, progress: progress.progress });
+        } else if (progress.status === "completed") {
+          if (toastId) updateToast(toastId, { message: progress.message, progress: 1, type: "success" });
+          queryClient.invalidateQueries({ queryKey: ["products"] });
+          queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
+          queryClient.invalidateQueries({ queryKey: ["catalog-products-paged"] });
+        } else if (progress.status === "failed") {
+          if (toastId) updateToast(toastId, { message: progress.message, progress: 1, type: "error" });
+        }
+      });
       setSyncSummary(res);
       setSyncSummaryType("products");
       setShowSyncSummaryModal(true);
-      showToast("Produtos importados com sucesso!");
-      
-      queryClient.invalidateQueries({ queryKey: ["products"] });
-      queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
-      queryClient.invalidateQueries({ queryKey: ["catalog-products-paged"] });
     } catch (err: any) {
       showToast("Erro ao sincronizar produtos", "error", err.message || String(err));
     } finally {
@@ -1150,6 +1170,7 @@ export function RootLayout() {
     toasts,
     setToasts,
     showToast,
+    updateToast,
     selectedIndex,
     setSelectedIndex,
     dashboardStartDate,
@@ -1171,6 +1192,8 @@ export function RootLayout() {
     setCatalogPage: () => {},
     toggleStatusMutation,
     updateProductMutation,
+    syncBarcodeToBlingMutation,
+    syncSingleProductMutation,
     linkBlingIdMutation,
     todaysSales,
     dashboardSummary,
@@ -1194,7 +1217,18 @@ export function RootLayout() {
     formatCurrency,
     parentRef,
     rowVirtualizer,
-    triggerBlingCatalogPull,
+    triggerBlingCatalogPull: () => triggerBlingCatalogPull((progress) => {
+      if (progress.status === "started") {
+        showToast(progress.message, "info");
+      } else if (progress.status === "completed") {
+        showToast(progress.message, "success");
+        queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
+        queryClient.invalidateQueries({ queryKey: ["catalog-products-paged"] });
+        queryClient.invalidateQueries({ queryKey: ["products"] });
+      } else if (progress.status === "failed") {
+        showToast(progress.message, "error");
+      }
+    }),
     cartTotals,
     checkoutMutation,
   };
@@ -1294,7 +1328,7 @@ export function RootLayout() {
                     type="submit"
                     className="flex-1 py-2.5 bg-primary hover:bg-primary/90 text-white rounded-lg text-xs font-semibold shadow-md shadow-black/20 transition-all cursor-pointer"
                   >
-                    Gravar Registro
+                    Salvar
                   </button>
                 </div>
               </form>
@@ -1365,6 +1399,20 @@ export function RootLayout() {
                     />
                   </div>
                 </div>
+
+                {editingProduct?.bling_id && (
+                  <button
+                    type="button"
+                    onClick={() => syncBarcodeToBlingMutation.mutate({
+                      productId: editingProduct.id,
+                      barcode: editBarcode.trim() || null
+                    })}
+                    disabled={syncBarcodeToBlingMutation.isPending}
+                    className="w-full py-2 bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 rounded-lg text-xs font-semibold transition-all border border-blue-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {syncBarcodeToBlingMutation.isPending ? "Enviando..." : "Enviar Cód. Barras para o Bling"}
+                  </button>
+                )}
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Nome Comercial</label>
@@ -2104,6 +2152,14 @@ export function RootLayout() {
             >
               <div className="flex flex-col gap-1 min-w-0 flex-1">
                 <span>{toast.message}</span>
+                {toast.progress !== undefined && (
+                  <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-1">
+                    <div
+                      className="h-full bg-primary rounded-full transition-all duration-300 ease-out"
+                      style={{ width: `${toast.progress * 100}%` }}
+                    />
+                  </div>
+                )}
                 {toast.detail && (
                   <button
                     onClick={() => {

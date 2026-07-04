@@ -23,6 +23,15 @@ pub async fn search_products(
 }
 
 #[tauri::command]
+pub async fn find_product_by_barcode(
+    barcode: String,
+    state: State<'_, AppState>,
+) -> Result<Option<Product>, CommandError> {
+    let product = state.product_repo.find_by_barcode(&barcode).await?;
+    Ok(product)
+}
+
+#[tauri::command]
 pub async fn quick_register_product(
     payload: ProductInput,
     state: State<'_, AppState>,

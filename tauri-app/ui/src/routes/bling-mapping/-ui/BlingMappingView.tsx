@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link as RouterLink } from "@tanstack/react-router";
-import { RefreshCw, Info, Monitor, CreditCard, Coins } from "lucide-react";
+import { RefreshCw, Info, Monitor, CreditCard, Coins, Bug } from "lucide-react";
+import { testChannel } from "../../../lib/tauri";
 import { ShadcnCombobox } from "../../../components/ShadcnCombobox";
 import { useAppContext } from "../../../context/AppContext";
 import {
@@ -18,7 +19,7 @@ import {
 } from "../../../lib/tauri";
 
 export function BlingMappingView() {
-  const { showToast, isBlingEnabled, isBlingIntegrated } = useAppContext();
+  const { showToast, updateToast, isBlingEnabled, isBlingIntegrated } = useAppContext();
 
   // Queries to fetch options from Bling API v3
   const { data: paymentMethods = [] as BlingPaymentMethod[], isLoading: loadingPM, refetch: refetchPM, error: pmError } = useQuery({
@@ -193,13 +194,32 @@ export function BlingMappingView() {
           </p>
         </div>
         {isBlingReady && (
-          <button
-            onClick={handleRefreshData}
-            className="flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-semibold hover:bg-white/10 hover:border-white/20 transition-all text-slate-300 cursor-pointer"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Recarregar Opções
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                const id = showToast("Test Channel: starting...", "info");
+                testChannel((progress) => {
+                  updateToast(id, { message: `Test Channel: ${progress.message}`, progress: progress.progress });
+                  if (progress.status === "completed") {
+                    updateToast(id, { message: "Test channel completed!", progress: 1, type: "success" });
+                  } else if (progress.status === "failed") {
+                    updateToast(id, { message: "Test channel failed!", progress: 1, type: "error" });
+                  }
+                });
+              }}
+              className="flex items-center gap-2 px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl text-xs font-semibold transition-all cursor-pointer border border-white/10"
+            >
+              <Bug className="w-4 h-4" />
+              Test Channel
+            </button>
+            <button
+              onClick={handleRefreshData}
+              className="flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-semibold hover:bg-white/10 hover:border-white/20 transition-all text-slate-300 cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Recarregar Opções
+            </button>
+          </div>
         )}
       </div>
 

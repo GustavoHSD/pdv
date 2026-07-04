@@ -95,6 +95,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::product_commands::search_products,
+            commands::product_commands::find_product_by_barcode,
             commands::product_commands::quick_register_product,
             commands::sale_commands::process_sale,
             commands::sale_commands::trigger_bling_products_sync,
@@ -124,6 +125,9 @@ pub fn run() {
             commands::catalog_commands::fetch_bling_categories,
             commands::catalog_commands::fetch_bling_accounts,
             commands::catalog_commands::fetch_bling_deposits,
+            commands::catalog_commands::sync_single_catalog_product,
+            commands::catalog_commands::sync_barcode_to_bling,
+            commands::catalog_commands::test_channel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

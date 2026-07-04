@@ -1,4 +1,10 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, Channel } from "@tauri-apps/api/core";
+
+export interface BlingSyncProgress {
+  status: string;
+  progress: number;
+  message: string;
+}
 
 export interface Product {
   id: string;
@@ -30,6 +36,10 @@ export async function searchProducts(query: string): Promise<Product[]> {
   return invoke<Product[]>("search_products", { query });
 }
 
+export async function findProductByBarcode(barcode: string): Promise<Product | null> {
+  return invoke<Product | null>("find_product_by_barcode", { barcode });
+}
+
 export async function quickRegisterProduct(name: string, sku: string, price: number, barcode?: string): Promise<Product> {
   return invoke<Product>("quick_register_product", { payload: { name, sku, price, barcode: barcode || null } });
 }
@@ -40,8 +50,12 @@ export async function processSale(items: SaleItemInput[], paymentMethod: string 
 
 export type SyncMode = 'caixa' | 'contas_receber';
 
-export async function triggerBlingProductsSync(): Promise<BlingSyncSummary> {
-  return invoke<BlingSyncSummary>("trigger_bling_products_sync");
+export function triggerBlingProductsSync(
+  onProgress: (progress: BlingSyncProgress) => void
+): Promise<BlingSyncSummary> {
+  const channel = new Channel<BlingSyncProgress>();
+  channel.onmessage = onProgress;
+  return invoke<BlingSyncSummary>("trigger_bling_products_sync", { channel });
 }
 
 export async function triggerBlingSalesSync(saleIds: string[] | null, syncMode: SyncMode): Promise<BlingSyncSummary> {
@@ -101,16 +115,36 @@ export async function toggleProductStatus(id: string, isActive: boolean): Promis
   return invoke<void>("toggle_product_status", { id, isActive });
 }
 
+export function testChannel(
+  onProgress: (progress: BlingSyncProgress) => void
+): Promise<void> {
+  const channel = new Channel<BlingSyncProgress>();
+  channel.onmessage = onProgress;
+  return invoke<void>("test_channel", { channel });
+}
+
 export async function fetchCatalogTable(): Promise<Product[]> {
   return invoke<Product[]>("fetch_catalog_table");
 }
 
-export async function triggerBlingCatalogPull(): Promise<void> {
-  return invoke<void>("trigger_bling_catalog_pull");
+export function triggerBlingCatalogPull(
+  onProgress: (progress: BlingSyncProgress) => void
+): Promise<void> {
+  const channel = new Channel<BlingSyncProgress>();
+  channel.onmessage = onProgress;
+  return invoke<void>("trigger_bling_catalog_pull", { channel });
 }
 
 export async function linkBlingId(productId: string, blingId: string): Promise<void> {
   return invoke<void>("link_bling_id", { productId, blingId });
+}
+
+export async function syncSingleCatalogProduct(productId: string): Promise<void> {
+  return invoke<void>("sync_single_catalog_product", { productId });
+}
+
+export async function syncBarcodeToBling(productId: string, barcode: string | null): Promise<void> {
+  return invoke<void>("sync_barcode_to_bling", { productId, barcode });
 }
 
 export async function checkBlingIntegration(): Promise<boolean> {

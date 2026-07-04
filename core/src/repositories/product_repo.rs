@@ -47,6 +47,17 @@ impl ProductRepository for SqliteProductRepository {
         Ok(product)
     }
 
+    async fn find_by_barcode(&self, barcode: &str) -> Result<Option<Product>, sqlx::Error> {
+        let product = sqlx::query_as::<_, Product>(
+            "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
+             FROM products WHERE barcode = ? AND is_active = 1"
+        )
+        .bind(barcode)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(product)
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<Product>, sqlx::Error> {
         let trimmed = query.trim();
         if trimmed.is_empty() {
@@ -259,10 +270,11 @@ impl ProductRepository for SqliteProductRepository {
             sqlx::query_as::<_, Product>(
                 "SELECT id, sku, name, price, barcode, bling_id, is_active, created_at, updated_at, last_bling_sync \
                  FROM products \
-                 WHERE (name LIKE ? OR sku LIKE ?) \
+                 WHERE (name LIKE ? OR sku LIKE ? OR barcode LIKE ?) \
                  ORDER BY name ASC \
                  LIMIT ? OFFSET ?"
             )
+            .bind(like_term.clone())
             .bind(like_term.clone())
             .bind(like_term)
             .bind(limit)
