@@ -5,7 +5,7 @@ use core_pdv::repositories::gtin_cache_repo::SqliteGtinCacheRepository;
 use core_pdv::repositories::GtinCacheRepository;
 use core_pdv::services::gtin_lookup_service::{
     is_valid_gtin, normalize_gtin, GtinLookupError, GtinLookupService, GtinProvider,
-    OpenFactsProvider, UpcItemDbProvider,
+    MercadoLivreProvider, OpenFactsProvider, UpcItemDbProvider,
 };
 use reqwest::Client;
 use std::io::{Read, Write};
@@ -352,4 +352,60 @@ async fn test_open_facts_provider_http_parsing() {
         OpenFactsProvider::with_base_url(Client::new(), pt_url, "open_products_facts");
     let pt_product = provider_pt.lookup(VALID_EAN13).await.unwrap().unwrap();
     assert_eq!(pt_product.description, "Chave de Fenda Isolada 1/4");
+}
+
+#[tokio::test]
+async fn test_mercadolivre_provider_skips_when_unconfigured_and_parses_catalog() {
+    let pool = setup_in_memory_db().await;
+    let client = Client::builder().timeout(Duration::from_secs(2)).build().unwrap();
+
+    // Skips cleanly when no ML token is in settings
+    let unconfigured = MercadoLivreProvider::with_api_url(
+        client.clone(),
+        pool.clone(),
+        "http://127.0.0.1:1".to_string(),
+    );
+    assert_eq!(unconfigured.lookup(VALID_EAN13).await.unwrap(), None);
+
+    // Insert non-expired token into settings
+    let future_ts = chrono::Utc::now().timestamp() + 3600;
+    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('ml_access_token', 'test_token')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('ml_token_expires_at', ?)")
+        .bind(future_ts.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let body = r#"{
+        "results": [{
+            "id": "MLB123456",
+            "name": "Abraçadeira Rosca Sem Fim Borboleta 3/4 Bestfer",
+            "domain_id": "MLB-HOSE_CLAMPS",
+            "attributes": [
+                {"id": "BRAND", "value_name": "Bestfer"}
+            ],
+            "pictures": [
+                {"url": "https://http2.mlstatic.com/bestfer.webp"}
+            ]
+        }]
+    }"#;
+    let base_url = spawn_mock_http_server("200 OK", body);
+    let provider = MercadoLivreProvider::with_api_url(client, pool, base_url);
+
+    let product = provider.lookup(VALID_EAN13).await.unwrap().unwrap();
+    assert_eq!(product.gtin, VALID_EAN13);
+    assert_eq!(
+        product.description,
+        "Abraçadeira Rosca Sem Fim Borboleta 3/4 Bestfer"
+    );
+    assert_eq!(product.brand.as_deref(), Some("Bestfer"));
+    assert_eq!(product.category.as_deref(), Some("MLB-HOSE_CLAMPS"));
+    assert_eq!(
+        product.image_url.as_deref(),
+        Some("https://http2.mlstatic.com/bestfer.webp")
+    );
+    assert_eq!(product.source, "mercadolivre");
 }

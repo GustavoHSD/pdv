@@ -1,6 +1,11 @@
 import { Search, X, Barcode, Sparkles, Plus, Link as LinkIcon, Loader2, CloudDownload } from "lucide-react";
 import { useAppContext } from "../../../context/AppContext";
-import { findProductByBarcode, lookupGtin, searchBlingProductsOnDemand } from "../../../lib/tauri";
+import {
+  findProductByBarcode,
+  findProductByBarcodeInBling,
+  lookupGtin,
+  searchBlingProductsOnDemand,
+} from "../../../lib/tauri";
 import { useState, useRef, FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -54,9 +59,28 @@ export function ProductGrid() {
         return;
       }
 
-      // Local miss: attempt GTIN lookup to pre-fill Quick Register
+      // 1. Local SQLite miss: try Bling ERP by GTIN (gtins[]) first to get real SKU, price, and bling_id
       setIsLookingUpGtin(true);
       try {
+        if (isBlingEnabled && isBlingIntegrated) {
+          try {
+            const blingProduct = await findProductByBarcodeInBling(code);
+            if (blingProduct) {
+              addToCart(blingProduct);
+              setBarcodeInput("");
+              barcodeInputRef.current?.focus();
+              showToast(`${blingProduct.name} importado do Bling e adicionado.`, "info");
+              queryClient.invalidateQueries({ queryKey: ["products"] });
+              queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
+              queryClient.invalidateQueries({ queryKey: ["catalog-products-paged"] });
+              return;
+            }
+          } catch {
+            // Bling offline/rate-limited: continue to external GTIN lookup fallback
+          }
+        }
+
+        // 2. Bling miss: attempt external GTIN lookup (gtin_cache → ML → UPCitemdb → Open Facts)
         const gtinProduct = await lookupGtin(code);
         if (gtinProduct) {
           const desc = gtinProduct.description.trim();
@@ -77,7 +101,7 @@ export function ProductGrid() {
             "info"
           );
         } else {
-          showToast(`Produto com código ${code} não encontrado no banco local nem na base GTIN.`, "error");
+          showToast(`Produto com código ${code} não encontrado no banco local, Bling ou base GTIN.`, "error");
         }
       } catch {
         showToast(`Produto com código ${code} não encontrado.`, "error");

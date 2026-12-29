@@ -49,6 +49,10 @@ export async function findProductByBarcode(barcode: string): Promise<Product | n
   return invoke<Product | null>("find_product_by_barcode", { barcode });
 }
 
+export async function findProductByBarcodeInBling(barcode: string): Promise<Product | null> {
+  return invoke<Product | null>("find_product_by_barcode_in_bling", { barcode });
+}
+
 export async function lookupGtin(gtin: string): Promise<GtinProduct | null> {
   return invoke<GtinProduct | null>("lookup_gtin", { gtin });
 }

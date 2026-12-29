@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use reqwest::{Client, StatusCode};
 use serde::Deserialize;
+use sqlx::{Row, SqlitePool};
 use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
@@ -313,6 +314,332 @@ impl GtinProvider for OpenFactsProvider {
     }
 }
 
+/// Mercado Livre (MLB) Catalog & Listings GTIN provider.
+/// Uses OAuth credentials stored in SQLite `settings` (`ml_client_id`, `ml_client_secret`,
+/// `ml_access_token`, `ml_refresh_token`, `ml_token_expires_at`) and skips cleanly if unconfigured.
+pub struct MercadoLivreProvider {
+    client: Client,
+    pool: SqlitePool,
+    api_url: String,
+}
+
+impl MercadoLivreProvider {
+    pub fn new(client: Client, pool: SqlitePool) -> Self {
+        Self::with_api_url(client, pool, "https://api.mercadolibre.com".to_string())
+    }
+
+    pub fn with_api_url(client: Client, pool: SqlitePool, api_url: String) -> Self {
+        Self {
+            client,
+            pool,
+            api_url: api_url.trim_end_matches('/').to_string(),
+        }
+    }
+
+    async fn get_setting(&self, key: &str) -> Result<Option<String>, GtinLookupError> {
+        let row = sqlx::query("SELECT value FROM settings WHERE key = ?")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row
+            .map(|r| r.get::<String, _>(0))
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()))
+    }
+
+    async fn set_setting(&self, key: &str, value: &str) -> Result<(), GtinLookupError> {
+        sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
+            .bind(key)
+            .bind(value)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn refresh_access_token(
+        &self,
+        client_id: &str,
+        client_secret: &str,
+        refresh_token: &str,
+    ) -> Result<String, GtinLookupError> {
+        #[derive(Deserialize)]
+        struct MlTokenResponse {
+            access_token: String,
+            refresh_token: Option<String>,
+            expires_in: Option<i64>,
+        }
+
+        let url = format!("{}/oauth/token", self.api_url);
+        let params = [
+            ("grant_type", "refresh_token"),
+            ("client_id", client_id),
+            ("client_secret", client_secret),
+            ("refresh_token", refresh_token),
+        ];
+
+        let response = self
+            .client
+            .post(&url)
+            .form(&params)
+            .send()
+            .await
+            .map_err(|e| GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: format!("Token refresh failed: {}", e),
+            })?;
+
+        if !response.status().is_success() {
+            return Err(GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: format!("Token refresh HTTP {}", response.status()),
+            });
+        }
+
+        let payload = response
+            .json::<MlTokenResponse>()
+            .await
+            .map_err(|e| GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: format!("Invalid token JSON: {}", e),
+            })?;
+
+        let expires_in = payload.expires_in.unwrap_or(21600);
+        let new_expires_at = chrono::Utc::now().timestamp() + expires_in;
+        let new_refresh = payload
+            .refresh_token
+            .unwrap_or_else(|| refresh_token.to_string());
+
+        self.set_setting("ml_access_token", &payload.access_token)
+            .await?;
+        self.set_setting("ml_refresh_token", &new_refresh).await?;
+        self.set_setting("ml_token_expires_at", &new_expires_at.to_string())
+            .await?;
+
+        Ok(payload.access_token)
+    }
+
+    async fn get_valid_access_token(&self) -> Result<Option<String>, GtinLookupError> {
+        let access_token = self.get_setting("ml_access_token").await?;
+        let refresh_token = self.get_setting("ml_refresh_token").await?;
+        let client_id = self.get_setting("ml_client_id").await?;
+        let client_secret = self.get_setting("ml_client_secret").await?;
+        let expires_at: i64 = self
+            .get_setting("ml_token_expires_at")
+            .await?
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+
+        if access_token.is_none() && refresh_token.is_none() {
+            return Ok(None);
+        }
+
+        let now = chrono::Utc::now().timestamp();
+        if now + 300 >= expires_at {
+            if let (Some(cid), Some(csec), Some(rtok)) = (client_id, client_secret, refresh_token) {
+                match self.refresh_access_token(&cid, &csec, &rtok).await {
+                    Ok(fresh) => return Ok(Some(fresh)),
+                    Err(err) => {
+                        log::warn!("Mercado Livre token refresh failed: {}", err);
+                        return Ok(access_token);
+                    }
+                }
+            }
+        }
+
+        Ok(access_token)
+    }
+
+    async fn search_catalog(
+        &self,
+        access_token: &str,
+        gtin: &str,
+    ) -> Result<Option<GtinProduct>, GtinLookupError> {
+        let url = format!("{}/products/search", self.api_url);
+        let response = self
+            .client
+            .get(&url)
+            .bearer_auth(access_token)
+            .query(&[
+                ("site_id", "MLB"),
+                ("status", "active"),
+                ("product_identifier", gtin),
+                ("limit", "1"),
+            ])
+            .send()
+            .await
+            .map_err(|e| GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: e.to_string(),
+            })?;
+
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+
+        if !response.status().is_success() {
+            return Err(GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: format!("Catalog HTTP {}", response.status()),
+            });
+        }
+
+        let payload = response
+            .json::<MlCatalogResponse>()
+            .await
+            .map_err(|e| GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: format!("Invalid catalog JSON: {}", e),
+            })?;
+
+        let Some(item) = payload.results.and_then(|mut r| r.drain(..).next()) else {
+            return Ok(None);
+        };
+
+        let Some(description) = non_empty(item.name) else {
+            return Ok(None);
+        };
+
+        let brand = item.attributes.as_deref().and_then(|attrs| {
+            attrs
+                .iter()
+                .find(|a| a.id.as_deref() == Some("BRAND"))
+                .and_then(|a| non_empty(a.value_name.clone()))
+        });
+
+        let image_url = item
+            .pictures
+            .and_then(|pics| pics.into_iter().find_map(|p| non_empty(p.url)));
+
+        Ok(Some(GtinProduct {
+            gtin: gtin.to_string(),
+            description,
+            brand,
+            category: non_empty(item.domain_id),
+            image_url,
+            source: self.name().to_string(),
+        }))
+    }
+
+    async fn search_listings(
+        &self,
+        access_token: &str,
+        gtin: &str,
+    ) -> Result<Option<GtinProduct>, GtinLookupError> {
+        let url = format!("{}/sites/MLB/search", self.api_url);
+        let response = self
+            .client
+            .get(&url)
+            .bearer_auth(access_token)
+            .query(&[("q", gtin), ("limit", "1")])
+            .send()
+            .await
+            .map_err(|e| GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: e.to_string(),
+            })?;
+
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+
+        if !response.status().is_success() {
+            return Err(GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: format!("Listings HTTP {}", response.status()),
+            });
+        }
+
+        let payload = response
+            .json::<MlListingsResponse>()
+            .await
+            .map_err(|e| GtinLookupError::Provider {
+                provider: self.name().to_string(),
+                message: format!("Invalid listings JSON: {}", e),
+            })?;
+
+        let Some(item) = payload.results.and_then(|mut r| r.drain(..).next()) else {
+            return Ok(None);
+        };
+
+        let Some(description) = non_empty(item.title) else {
+            return Ok(None);
+        };
+
+        let brand = item.attributes.as_deref().and_then(|attrs| {
+            attrs
+                .iter()
+                .find(|a| a.id.as_deref() == Some("BRAND"))
+                .and_then(|a| non_empty(a.value_name.clone()))
+        });
+
+        Ok(Some(GtinProduct {
+            gtin: gtin.to_string(),
+            description,
+            brand,
+            category: non_empty(item.domain_id).or_else(|| non_empty(item.category_id)),
+            image_url: non_empty(item.thumbnail),
+            source: self.name().to_string(),
+        }))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct MlAttribute {
+    id: Option<String>,
+    value_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MlPicture {
+    url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MlCatalogResponse {
+    results: Option<Vec<MlCatalogItem>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MlCatalogItem {
+    name: Option<String>,
+    domain_id: Option<String>,
+    attributes: Option<Vec<MlAttribute>>,
+    pictures: Option<Vec<MlPicture>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MlListingsResponse {
+    results: Option<Vec<MlListingItem>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MlListingItem {
+    title: Option<String>,
+    domain_id: Option<String>,
+    category_id: Option<String>,
+    thumbnail: Option<String>,
+    attributes: Option<Vec<MlAttribute>>,
+}
+
+#[async_trait]
+impl GtinProvider for MercadoLivreProvider {
+    fn name(&self) -> &'static str {
+        "mercadolivre"
+    }
+
+    async fn lookup(&self, gtin: &str) -> Result<Option<GtinProduct>, GtinLookupError> {
+        let Some(access_token) = self.get_valid_access_token().await? else {
+            return Ok(None);
+        };
+
+        if let Some(product) = self.search_catalog(&access_token, gtin).await? {
+            return Ok(Some(product));
+        }
+
+        self.search_listings(&access_token, gtin).await
+    }
+}
+
 /// Standalone GTIN lookup service backed by local SQLite cache and a keyless fallback chain.
 pub struct GtinLookupService {
     cache_repo: Arc<dyn GtinCacheRepository>,
@@ -328,6 +655,22 @@ impl GtinLookupService {
     pub fn new(cache_repo: Arc<dyn GtinCacheRepository>) -> Self {
         let client = build_http_client(Duration::from_secs(DEFAULT_TIMEOUT_SECS));
         let providers: Vec<Arc<dyn GtinProvider>> = vec![
+            Arc::new(UpcItemDbProvider::with_client(client.clone())),
+            Arc::new(OpenFactsProvider::open_products_facts_with_client(
+                client.clone(),
+            )),
+            Arc::new(OpenFactsProvider::open_food_facts_br_with_client(client)),
+        ];
+
+        Self::with_providers(cache_repo, providers)
+    }
+
+    /// Creates the full lookup chain backed by SQLite `settings`, adding Mercado Livre (MLB)
+    /// ahead of the keyless providers when OAuth credentials are configured.
+    pub fn with_pool(cache_repo: Arc<dyn GtinCacheRepository>, pool: SqlitePool) -> Self {
+        let client = build_http_client(Duration::from_secs(DEFAULT_TIMEOUT_SECS));
+        let providers: Vec<Arc<dyn GtinProvider>> = vec![
+            Arc::new(MercadoLivreProvider::new(client.clone(), pool)),
             Arc::new(UpcItemDbProvider::with_client(client.clone())),
             Arc::new(OpenFactsProvider::open_products_facts_with_client(
                 client.clone(),

@@ -33,6 +33,30 @@ pub async fn find_product_by_barcode(
 }
 
 #[tauri::command]
+pub async fn find_product_by_barcode_in_bling(
+    barcode: String,
+    state: State<'_, AppState>,
+) -> Result<Option<Product>, CommandError> {
+    let enabled_row = sqlx::query("SELECT value FROM settings WHERE key = 'bling_integration_enabled'")
+        .fetch_optional(&state.db_pool)
+        .await?;
+
+    if let Some(row) = enabled_row {
+        use sqlx::Row;
+        let val: String = row.get(0);
+        if val != "1" {
+            return Ok(None);
+        }
+    }
+
+    state
+        .bling_service
+        .find_and_import_by_gtin(&barcode)
+        .await
+        .map_err(|e| CommandError { message: e })
+}
+
+#[tauri::command]
 pub async fn lookup_gtin(
     gtin: String,
     state: State<'_, AppState>,
