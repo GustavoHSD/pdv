@@ -1,7 +1,10 @@
 pub mod commands;
 
 use std::sync::Arc;
-use core_pdv::{ProductRepository, SaleRepository, CheckoutService, BlingService, AnalyticsService};
+use core_pdv::{
+    AnalyticsService, BlingService, CheckoutService, GtinLookupService, ProductRepository,
+    SaleRepository,
+};
 use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
 
@@ -11,6 +14,7 @@ pub struct AppState {
     pub checkout_service: Arc<CheckoutService>,
     pub bling_service: Arc<BlingService>,
     pub analytics_service: Arc<AnalyticsService>,
+    pub gtin_lookup_service: Arc<GtinLookupService>,
     pub db_pool: sqlx::SqlitePool,
 }
 
@@ -79,6 +83,12 @@ pub fn run() {
                 let analytics_service = Arc::new(
                     core_pdv::services::analytics_service::AnalyticsService::new(dashboard_repo)
                 );
+                let gtin_cache_repo = Arc::new(
+                    core_pdv::repositories::gtin_cache_repo::SqliteGtinCacheRepository::new(pool.clone())
+                );
+                let gtin_lookup_service = Arc::new(
+                    core_pdv::services::gtin_lookup_service::GtinLookupService::new(gtin_cache_repo)
+                );
 
                 // Inject resources into Tauri state pipeline
                 app.manage(AppState {
@@ -87,6 +97,7 @@ pub fn run() {
                     checkout_service,
                     bling_service,
                     analytics_service,
+                    gtin_lookup_service,
                     db_pool: pool.clone(),
                 });
             });
@@ -96,6 +107,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::product_commands::search_products,
             commands::product_commands::find_product_by_barcode,
+            commands::product_commands::lookup_gtin,
+            commands::product_commands::search_bling_products_on_demand,
             commands::product_commands::quick_register_product,
             commands::sale_commands::process_sale,
             commands::sale_commands::trigger_bling_products_sync,

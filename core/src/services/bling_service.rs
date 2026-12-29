@@ -27,6 +27,7 @@ struct BlingProductData {
     pub codigo: String,
     pub preco: f64,
     pub gtin: Option<String>,
+    pub formato: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1422,6 +1423,166 @@ impl BlingService {
 
         log::info!("[Bling] Produto {} sincronizado do Bling com sucesso.", bling_id);
         Ok(())
+    }
+
+    /// Searches Bling on-demand by SKU (`codigos[]`) or product name (`nome`) and
+    /// progressively caches matched products into the local SQLite database.
+    pub async fn search_and_import_products(&self, query: &str) -> Result<Vec<Product>, String> {
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let access_token = self.get_valid_access_token().await?;
+        let url = format!("{}/produtos", self.api_url);
+
+        // Try exact SKU lookup first when query has no spaces, then fall back to name search.
+        let mut items: Vec<BlingProductData> = Vec::new();
+        if !trimmed.contains(char::is_whitespace) {
+            let sku_resp = self
+                .send_with_retry(
+                    self.client
+                        .get(&url)
+                        .bearer_auth(&access_token)
+                        .query(&[("codigos[]", trimmed), ("limit", "20")]),
+                )
+                .await?;
+
+            if sku_resp.status().is_success() {
+                if let Ok(parsed) = sku_resp.json::<BlingProductResponse>().await {
+                    if let Some(data) = parsed.data {
+                        items = data;
+                    }
+                }
+            }
+        }
+
+        if items.is_empty() {
+            let name_resp = self
+                .send_with_retry(
+                    self.client
+                        .get(&url)
+                        .bearer_auth(&access_token)
+                        .query(&[("nome", trimmed), ("limit", "20")]),
+                )
+                .await?;
+
+            if name_resp.status() == reqwest::StatusCode::NOT_FOUND
+                || name_resp.status() == reqwest::StatusCode::NO_CONTENT
+            {
+                return Ok(Vec::new());
+            }
+
+            if !name_resp.status().is_success() {
+                let status = name_resp.status();
+                let body = name_resp.text().await.unwrap_or_default();
+                return Err(format!(
+                    "Erro da API Bling ao buscar produtos (HTTP {}): {}",
+                    status, body
+                ));
+            }
+
+            let parsed = name_resp
+                .json::<BlingProductResponse>()
+                .await
+                .map_err(|e| format!("Falha ao analisar resposta de produtos do Bling: {}", e))?;
+
+            items = parsed.data.unwrap_or_default();
+        }
+
+        let mut imported = Vec::new();
+        for p_data in items {
+            let is_variation_parent = p_data
+                .formato
+                .as_deref()
+                .map(|f| f.eq_ignore_ascii_case("V"))
+                .unwrap_or(false);
+
+            if is_variation_parent {
+                if let Some(pid) = p_data.id {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    if let Ok(detail) = self.fetch_product_detail(&access_token, pid).await {
+                        let parent = Product {
+                            id: Uuid::new_v4().to_string(),
+                            sku: detail.codigo.clone(),
+                            name: detail.nome.clone(),
+                            price: (detail.preco * 100.0).round() as i64,
+                            barcode: detail.gtin.clone(),
+                            bling_id: detail.id.map(|id| id.to_string()),
+                            is_active: true,
+                            created_at: None,
+                            updated_at: None,
+                            last_bling_sync: None,
+                        };
+                        self.product_repo
+                            .upsert_from_bling(&parent)
+                            .await
+                            .map_err(|e| format!("Erro ao salvar produto {}: {}", parent.sku, e))?;
+                        if let Ok(Some(saved)) = self.product_repo.find_by_sku(&parent.sku).await {
+                            imported.push(saved);
+                        }
+
+                        if let Some(variacoes) = detail.variacoes {
+                            for v in variacoes {
+                                let var_product = Product {
+                                    id: Uuid::new_v4().to_string(),
+                                    sku: v.codigo.clone(),
+                                    name: v.nome.clone(),
+                                    price: (v.preco * 100.0).round() as i64,
+                                    barcode: v.gtin.clone(),
+                                    bling_id: v.id.map(|id| id.to_string()),
+                                    is_active: true,
+                                    created_at: None,
+                                    updated_at: None,
+                                    last_bling_sync: None,
+                                };
+                                self.product_repo
+                                    .upsert_from_bling(&var_product)
+                                    .await
+                                    .map_err(|e| {
+                                        format!("Erro ao salvar variação {}: {}", var_product.sku, e)
+                                    })?;
+                                if let Ok(Some(saved)) =
+                                    self.product_repo.find_by_sku(&var_product.sku).await
+                                {
+                                    imported.push(saved);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                }
+            }
+
+            let product = Product {
+                id: Uuid::new_v4().to_string(),
+                sku: p_data.codigo.clone(),
+                name: p_data.nome.clone(),
+                price: (p_data.preco * 100.0).round() as i64,
+                barcode: p_data.gtin.clone(),
+                bling_id: p_data.id.map(|id| id.to_string()),
+                is_active: true,
+                created_at: None,
+                updated_at: None,
+                last_bling_sync: None,
+            };
+
+            self.product_repo
+                .upsert_from_bling(&product)
+                .await
+                .map_err(|e| format!("Erro ao salvar produto {}: {}", product.sku, e))?;
+
+            if let Ok(Some(saved)) = self.product_repo.find_by_sku(&product.sku).await {
+                imported.push(saved);
+            }
+        }
+
+        log::info!(
+            "[Bling] Busca sob demanda '{}' importou {} produto(s) para o banco local.",
+            trimmed,
+            imported.len()
+        );
+        Ok(imported)
     }
 }
 

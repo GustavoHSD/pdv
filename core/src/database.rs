@@ -88,6 +88,21 @@ async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     .execute(&mut *tx)
     .await?;
 
+    // Create gtin_cache table for fast local GTIN lookups
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS gtin_cache (
+            gtin TEXT PRIMARY KEY NOT NULL,
+            description TEXT NOT NULL,
+            brand TEXT,
+            category TEXT,
+            image_url TEXT,
+            source TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );"
+    )
+    .execute(&mut *tx)
+    .await?;
+
     // Create sale_syncs table
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS sale_syncs (

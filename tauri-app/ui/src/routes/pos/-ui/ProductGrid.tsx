@@ -1,9 +1,11 @@
-import { Search, X, Barcode, Sparkles, Plus, Link as LinkIcon } from "lucide-react";
+import { Search, X, Barcode, Sparkles, Plus, Link as LinkIcon, Loader2, CloudDownload } from "lucide-react";
 import { useAppContext } from "../../../context/AppContext";
-import { findProductByBarcode } from "../../../lib/tauri";
+import { findProductByBarcode, lookupGtin, searchBlingProductsOnDemand } from "../../../lib/tauri";
 import { useState, useRef, FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 export function ProductGrid() {
+  const queryClient = useQueryClient();
   const {
     searchInputRef,
     searchQuery,
@@ -25,27 +27,86 @@ export function ProductGrid() {
     parentRef,
     rowVirtualizer,
     setShowRegisterModal,
+    setRegName,
+    setRegSku,
+    setRegPrice,
+    setRegBarcode,
+    isBlingEnabled,
+    isBlingIntegrated,
     showToast,
   } = useAppContext();
 
   const [barcodeInput, setBarcodeInput] = useState("");
+  const [isLookingUpGtin, setIsLookingUpGtin] = useState(false);
+  const [isSearchingBling, setIsSearchingBling] = useState(false);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
 
   const handleBarcodeSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const code = barcodeInput.trim();
-    if (!code) return;
+    if (!code || isLookingUpGtin) return;
     try {
       const product = await findProductByBarcode(code);
       if (product) {
         addToCart(product);
         setBarcodeInput("");
         barcodeInputRef.current?.focus();
-      } else {
+        return;
+      }
+
+      // Local miss: attempt GTIN lookup to pre-fill Quick Register
+      setIsLookingUpGtin(true);
+      try {
+        const gtinProduct = await lookupGtin(code);
+        if (gtinProduct) {
+          const desc = gtinProduct.description.trim();
+          const brand = gtinProduct.brand?.trim();
+          const fullName =
+            brand && !desc.toLowerCase().includes(brand.toLowerCase())
+              ? `${desc} - ${brand}`
+              : desc;
+
+          setRegName(fullName);
+          setRegSku(gtinProduct.gtin);
+          setRegBarcode(gtinProduct.gtin);
+          setRegPrice("");
+          setShowRegisterModal(true);
+          setBarcodeInput("");
+          showToast(
+            `Produto encontrado via GTIN (${gtinProduct.source}). Informe o preço para cadastrar.`,
+            "info"
+          );
+        } else {
+          showToast(`Produto com código ${code} não encontrado no banco local nem na base GTIN.`, "error");
+        }
+      } catch {
         showToast(`Produto com código ${code} não encontrado.`, "error");
+      } finally {
+        setIsLookingUpGtin(false);
       }
     } catch {
       showToast("Erro ao buscar produto.", "error");
+    }
+  };
+
+  const handleSearchBlingOnDemand = async () => {
+    const q = searchQuery.trim();
+    if (q.length < 2 || isSearchingBling) return;
+    setIsSearchingBling(true);
+    try {
+      const imported = await searchBlingProductsOnDemand(q);
+      if (imported.length > 0) {
+        showToast(`${imported.length} produto(s) encontrado(s) no Bling e salvo(s) localmente.`);
+        queryClient.invalidateQueries({ queryKey: ["products"] });
+        queryClient.invalidateQueries({ queryKey: ["catalog-products"] });
+        queryClient.invalidateQueries({ queryKey: ["catalog-products-paged"] });
+      } else {
+        showToast(`Nenhum produto encontrado no Bling para "${q}".`, "info");
+      }
+    } catch (err: any) {
+      showToast(err?.message || "Erro ao buscar produtos no Bling.", "error");
+    } finally {
+      setIsSearchingBling(false);
     }
   };
 
@@ -65,7 +126,9 @@ export function ProductGrid() {
             placeholder="Ler código de barras..."
             className="w-full pl-12 pr-12 py-4 bg-white/5 border-2 border-primary/40 rounded-xl text-slate-100 placeholder-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/40 transition-all text-xl font-bold tracking-wider"
           />
-          {barcodeInput && (
+          {isLookingUpGtin ? (
+            <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-primary animate-spin" />
+          ) : barcodeInput ? (
             <button
               type="button"
               onClick={() => { setBarcodeInput(""); barcodeInputRef.current?.focus(); }}
@@ -73,7 +136,7 @@ export function ProductGrid() {
             >
               <X className="w-5 h-5" />
             </button>
-          )}
+          ) : null}
         </form>
       </div>
 
@@ -164,7 +227,21 @@ export function ProductGrid() {
               O produto que você procura não está no banco local. Use o atalho de bypass ou registre-o rapidamente.
             </p>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-center gap-2">
+              {isBlingEnabled && isBlingIntegrated && searchQuery.trim().length >= 2 && (
+                <button
+                  onClick={handleSearchBlingOnDemand}
+                  disabled={isSearchingBling}
+                  className="px-4 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 hover:text-emerald-200 text-xs font-semibold rounded-lg border border-emerald-500/30 transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {isSearchingBling ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CloudDownload className="w-3.5 h-3.5" />
+                  )}
+                  Buscar no Bling
+                </button>
+              )}
               <button
                 onClick={() => setShowCustomItemRow(true)}
                 className="px-4 py-2 bg-primary hover:bg-primary/95 text-white text-xs font-semibold rounded-lg shadow-lg shadow-orange-955/20 transition-all cursor-pointer"

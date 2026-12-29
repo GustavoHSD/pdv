@@ -1,9 +1,10 @@
 pub mod product_repo;
 pub mod sale_repo;
 pub mod dashboard_repo;
+pub mod gtin_cache_repo;
 
 use async_trait::async_trait;
-use crate::models::{Product, Sale, SaleItem, DashboardSummaryDto, HourlySalesDto, TopProductDto};
+use crate::models::{Product, Sale, SaleItem, DashboardSummaryDto, HourlySalesDto, TopProductDto, GtinProduct};
 
 #[async_trait]
 pub trait ProductRepository: Send + Sync {
@@ -53,4 +54,11 @@ pub trait DashboardRepository: Send + Sync {
         start_date: Option<String>,
         end_date: Option<String>,
     ) -> Result<Vec<TopProductDto>, sqlx::Error>;
+}
+
+#[async_trait]
+pub trait GtinCacheRepository: Send + Sync {
+    async fn find_by_gtin(&self, gtin: &str) -> Result<Option<GtinProduct>, sqlx::Error>;
+    async fn upsert(&self, product: &GtinProduct) -> Result<(), sqlx::Error>;
+    async fn bulk_upsert(&self, products: &[GtinProduct]) -> Result<usize, sqlx::Error>;
 }

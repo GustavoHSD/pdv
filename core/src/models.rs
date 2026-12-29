@@ -78,3 +78,13 @@ pub struct TopProductDto {
     pub quantity: i64,
     pub is_unregistered: bool,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+pub struct GtinProduct {
+    pub gtin: String,
+    pub description: String,
+    pub brand: Option<String>,
+    pub category: Option<String>,
+    pub image_url: Option<String>,
+    pub source: String,
+}
