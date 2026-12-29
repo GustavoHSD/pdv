@@ -16,13 +16,15 @@ import {
   Check,
   Sparkles,
   AlertTriangle,
-  Loader2
+  Loader2,
+  Search
 } from "lucide-react";
 import { onOpenUrl, getCurrent } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import {
   searchProducts,
+  lookupGtin,
   quickRegisterProduct,
   processSale,
   triggerBlingProductsSync,
@@ -154,6 +156,7 @@ export function RootLayout() {
   const [regSku, setRegSku] = useState("");
   const [regPrice, setRegPrice] = useState("");
   const [regBarcode, setRegBarcode] = useState("");
+  const [isLookingUpRegGtin, setIsLookingUpRegGtin] = useState(false);
 
   // Custom Item Form states (Frictionless Entry)
   const [showCustomItemRow, setShowCustomItemRow] = useState(false);
@@ -857,6 +860,36 @@ export function RootLayout() {
     });
   };
 
+  // Lookup GTIN inside Quick Register Modal
+  const handleRegGtinLookup = async () => {
+    const code = regBarcode.trim();
+    if (!code || isLookingUpRegGtin) return;
+    setIsLookingUpRegGtin(true);
+    try {
+      const gtinProduct = await lookupGtin(code);
+      if (gtinProduct) {
+        const desc = gtinProduct.description.trim();
+        const brand = gtinProduct.brand?.trim();
+        const fullName =
+          brand && !desc.toLowerCase().includes(brand.toLowerCase())
+            ? `${desc} - ${brand}`
+            : desc;
+        setRegName(fullName);
+        setRegBarcode(gtinProduct.gtin);
+        if (!regSku.trim()) {
+          setRegSku(gtinProduct.gtin);
+        }
+        showToast(`Dados preenchidos via GTIN (${gtinProduct.source}).`, "info");
+      } else {
+        showToast("GTIN não encontrado nas bases externas.", "info");
+      }
+    } catch (err: any) {
+      showToast(err?.message || "Erro ao consultar GTIN.", "error");
+    } finally {
+      setIsLookingUpRegGtin(false);
+    }
+  };
+
   // Handle Quick Register Form
   const handleRegisterProduct = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1254,7 +1287,7 @@ export function RootLayout() {
         {/* QUICK REGISTER PRODUCT DIALOG/MODAL */}
         {showRegisterModal && (
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-150">
-            <div className="glass-panel w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-white/10 animate-in zoom-in-95 duration-150">
+            <div className="glass-panel w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden border border-white/10 animate-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between p-5 border-b border-white/5 bg-white/2">
                 <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
                   <PackagePlus className="w-5 h-5 text-primary animate-bounce-once" />
@@ -1281,8 +1314,8 @@ export function RootLayout() {
                   />
                 </div>
 
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="space-y-1.5">
+                <div className="grid grid-cols-12 gap-4">
+                  <div className="col-span-4 space-y-1.5">
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">SKU</label>
                     <input
                       required
@@ -1293,17 +1326,32 @@ export function RootLayout() {
                       className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 text-sm focus:border-primary font-mono focus:ring-1 focus:ring-primary"
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="col-span-5 space-y-1.5">
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Cód. Barras</label>
-                    <input
-                      type="text"
-                      value={regBarcode}
-                      onChange={(e) => setRegBarcode(e.target.value)}
-                      placeholder="EX: 7891234567890"
-                      className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 text-sm focus:border-primary font-mono focus:ring-1 focus:ring-primary"
-                    />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={regBarcode}
+                        onChange={(e) => setRegBarcode(e.target.value)}
+                        placeholder="EX: 7891234567890"
+                        className="w-full pl-3 pr-9 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 text-sm focus:border-primary font-mono focus:ring-1 focus:ring-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleRegGtinLookup}
+                        disabled={!regBarcode.trim() || isLookingUpRegGtin}
+                        title="Buscar descrição por GTIN"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary disabled:opacity-40 cursor-pointer"
+                      >
+                        {isLookingUpRegGtin ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        ) : (
+                          <Search className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="col-span-3 space-y-1.5">
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Preço (R$)</label>
                     <input
                       required

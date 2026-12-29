@@ -19,6 +19,15 @@ export interface Product {
   last_bling_sync: string | null;
 }
 
+export interface GtinProduct {
+  gtin: string;
+  description: string;
+  brand: string | null;
+  category: string | null;
+  image_url: string | null;
+  source: string;
+}
+
 export interface SaleItemInput {
   product_id: string | null;
   custom_name: string | null;
@@ -38,6 +47,18 @@ export async function searchProducts(query: string): Promise<Product[]> {
 
 export async function findProductByBarcode(barcode: string): Promise<Product | null> {
   return invoke<Product | null>("find_product_by_barcode", { barcode });
+}
+
+export async function findProductByBarcodeInBling(barcode: string): Promise<Product | null> {
+  return invoke<Product | null>("find_product_by_barcode_in_bling", { barcode });
+}
+
+export async function lookupGtin(gtin: string): Promise<GtinProduct | null> {
+  return invoke<GtinProduct | null>("lookup_gtin", { gtin });
+}
+
+export async function searchBlingProductsOnDemand(query: string): Promise<Product[]> {
+  return invoke<Product[]>("search_bling_products_on_demand", { query });
 }
 
 export async function quickRegisterProduct(name: string, sku: string, price: number, barcode?: string): Promise<Product> {

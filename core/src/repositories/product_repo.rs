@@ -229,7 +229,7 @@ impl ProductRepository for SqliteProductRepository {
             };
 
             sqlx::query(
-                "UPDATE products SET sku = ?, name = ?, price = ?, barcode = ?, bling_id = ?, is_active = ?, last_bling_sync = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                "UPDATE products SET sku = ?, name = ?, price = ?, barcode = COALESCE(?, barcode), bling_id = ?, is_active = ?, last_bling_sync = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
             )
             .bind(&product.sku)
             .bind(&product.name)
