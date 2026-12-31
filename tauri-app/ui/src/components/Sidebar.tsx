@@ -7,7 +7,8 @@ import {
   Link as LinkIcon,
   Settings as SettingsIcon,
 } from "lucide-react";
-import { getVersion } from "@tauri-apps/plugin-app";
+import { getVersion } from "@tauri-apps/api/app";
+import { version as packageVersion } from "../../package.json";
 import { useAppContext } from "../context/AppContext";
 
 function SidebarLink({ to, icon: Icon, label }: { to: string; icon: any; label: string }) {
@@ -34,7 +35,7 @@ function SidebarLink({ to, icon: Icon, label }: { to: string; icon: any; label: 
 
 export function Sidebar() {
   const { isSidebarCollapsed } = useAppContext();
-  const [appVersion, setAppVersion] = useState("1.0.0");
+  const [appVersion, setAppVersion] = useState(packageVersion);
 
   useEffect(() => {
     getVersion()
