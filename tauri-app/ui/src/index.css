@@ -2,31 +2,31 @@
 @import "tailwindcss";
 
 :root {
-  --background: #181919;
-  --foreground: #fbf9f8;
-  --card: #2d2d2d;
-  --card-foreground: #fbf9f8;
-  --popover: #2d2d2d;
-  --popover-foreground: #fbf9f8;
+  --background: #111214;
+  --foreground: #f4f4f5;
+  --card: #18191c;
+  --card-foreground: #f4f4f5;
+  --popover: #18191c;
+  --popover-foreground: #f4f4f5;
   --primary: #fd8b00;
-  --primary-foreground: #ffffff;
-  --secondary: #333333;
-  --secondary-foreground: #fbf9f8;
-  --muted: #333333;
-  --muted-foreground: #c4c7c7;
-  --accent: #333333;
-  --accent-foreground: #fbf9f8;
-  --destructive: #ffdad6;
-  --destructive-foreground: #93000a;
-  --border: #444748;
-  --input: #2d2d2d;
+  --primary-foreground: #111214;
+  --secondary: #222428;
+  --secondary-foreground: #f4f4f5;
+  --muted: #222428;
+  --muted-foreground: #9ca3af;
+  --accent: #222428;
+  --accent-foreground: #f4f4f5;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #2a2c31;
+  --input: #202226;
   --ring: #fd8b00;
-  --radius: 4px;
+  --radius: 6px;
 }
 
 @theme {
-  --font-sans: 'Inter', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -58,6 +58,7 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -65,74 +66,54 @@ body {
   width: 100vw;
 }
 
-/* Custom scrollbars for a premium desktop feel */
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.02);
-  border-radius: 4px;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 4px;
+  background: #2e3036;
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: #3f424a;
 }
 
-/* Focus outline override for cleaner visual design */
 *:focus {
   outline: none;
 }
 
-/* Custom styles for animations & premium components */
-@keyframes pulse-slow {
-  0%, 100% {
-    opacity: 0.08;
-  }
-  50% {
-    opacity: 0.18;
-  }
-}
-
-.animate-pulse-slow {
-  animation: pulse-slow 8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
+/* Solid surface helper (replaces translucent glassmorphism) */
 .glass-panel {
-  background: rgba(45, 45, 45, 0.5);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.04);
+  background: #18191c;
+  border: 1px solid #2a2c31;
 }
 
 .glass-input {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  background: #141518;
+  border: 1px solid #2a2c31;
+  transition: border-color 0.15s ease;
 }
 
 .glass-input:focus {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(253, 139, 0, 0.5);
-  box-shadow: 0 0 15px rgba(253, 139, 0, 0.15);
+  border-color: #fd8b00;
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #fd8b00 0%, #d97706 100%);
-  box-shadow: 0 4px 15px rgba(253, 139, 0, 0.2);
-  transition: all 0.2s ease;
+  background: #fd8b00;
+  color: #111214;
+  transition: background-color 0.15s ease;
 }
 
 .btn-primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(253, 139, 0, 0.3);
-}
-
-.btn-primary:active {
-  transform: translateY(1px);
+  background: #e57e00;
 }

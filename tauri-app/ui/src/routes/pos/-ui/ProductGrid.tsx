@@ -1,4 +1,4 @@
-import { Search, X, Barcode, Sparkles, Plus, Link as LinkIcon, Loader2, CloudDownload } from "lucide-react";
+import { Search, X, Barcode, PenLine, Plus, Link as LinkIcon, Loader2, CloudDownload } from "lucide-react";
 import { useAppContext } from "../../../context/AppContext";
 import {
   findProductByBarcode,
@@ -135,12 +135,11 @@ export function ProductGrid() {
   };
 
   return (
-    <div className="w-1/2 flex flex-col border-r border-white/5 bg-[#181919]/40">
-      
+    <div className="w-1/2 flex flex-col bg-[#111214]">
       {/* Barcode Input Bar (primary) */}
-      <div className="p-4 border-b-2 border-b-primary/30 bg-[#1c1d1d]/60">
+      <div className="p-4 border-b border-[#26282d] bg-[#141518]">
         <form onSubmit={handleBarcodeSubmit} className="relative">
-          <Barcode className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-primary" />
+          <Barcode className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-primary" />
           <input
             ref={barcodeInputRef}
             autoFocus
@@ -148,38 +147,41 @@ export function ProductGrid() {
             value={barcodeInput}
             onChange={(e) => setBarcodeInput(e.target.value)}
             placeholder="Ler código de barras..."
-            className="w-full pl-12 pr-12 py-4 bg-white/5 border-2 border-primary/40 rounded-xl text-slate-100 placeholder-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/40 transition-all text-xl font-bold tracking-wider"
+            className="w-full pl-11 pr-11 py-3.5 bg-[#1b1c20] border border-primary/50 rounded-lg text-zinc-100 placeholder-zinc-500 focus:border-primary transition-colors text-lg font-semibold font-mono tracking-wide"
           />
           {isLookingUpGtin ? (
-            <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-primary animate-spin" />
+            <Loader2 className="absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-primary animate-spin" />
           ) : barcodeInput ? (
             <button
               type="button"
-              onClick={() => { setBarcodeInput(""); barcodeInputRef.current?.focus(); }}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              onClick={() => {
+                setBarcodeInput("");
+                barcodeInputRef.current?.focus();
+              }}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           ) : null}
         </form>
       </div>
 
       {/* Search Header Wrapper (secondary) */}
-      <div className="px-4 py-2 border-b border-white/5 bg-[#181919]/30">
+      <div className="px-4 py-2.5 border-b border-[#26282d] bg-[#141518]">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-600" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
           <input
             ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Pesquisar por SKU ou Nome..."
-            className="w-full pl-9 pr-3 py-2 bg-white/5 border border-white/10 rounded-lg text-slate-100 placeholder-slate-600 focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-all text-sm"
+            placeholder="Pesquisar por SKU ou nome..."
+            className="w-full pl-9 pr-8 py-2 bg-[#1b1c20] border border-[#2a2c31] rounded-md text-zinc-100 placeholder-zinc-500 focus:border-primary/70 transition-colors text-sm"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -187,53 +189,64 @@ export function ProductGrid() {
         </div>
       </div>
 
-      {/* Interaction Viewport: Result listing or bypass inline form */}
+      {/* Interaction Viewport */}
       <div className="flex-1 flex flex-col min-h-0 relative">
-        
-        {/* Frictionless Entry bypass Form (Ctrl + N) */}
+        {/* Custom Item Inline Form (Ctrl + N) */}
         {showCustomItemRow && (
-          <div className="absolute inset-x-0 top-0 bg-[#2d2d2d]/95 backdrop-blur-md border-b border-primary/30 p-4 z-20 shadow-xl transition-all">
+          <div className="absolute inset-x-0 top-0 bg-[#18191c] border-b border-primary/40 p-4 z-20 shadow-xl">
             <div className="flex justify-between items-center mb-3">
-              <h3 className="text-sm font-semibold text-primary flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-primary" />
-                Produto Não Registrado (Bypass Ativo)
+              <h3 className="text-xs font-semibold text-primary flex items-center gap-2 uppercase tracking-wider">
+                <PenLine className="w-3.5 h-3.5 text-primary" />
+                Item Avulso
               </h3>
-              <button onClick={() => setShowCustomItemRow(false)} className="text-slate-400 hover:text-white">
+              <button
+                onClick={() => setShowCustomItemRow(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={addCustomToCart} className="grid grid-cols-12 gap-3 items-end">
+            <form onSubmit={addCustomToCart} className="grid grid-cols-12 gap-2.5 items-end">
               <div className="col-span-5">
-                <label className="text-[10px] text-slate-400 uppercase tracking-wider block mb-1 font-semibold">Descrição</label>
+                <label className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1 font-semibold">
+                  Descrição
+                </label>
                 <input
                   ref={customNameRef}
                   type="text"
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-primary/20 rounded-lg text-slate-100 text-sm focus:border-primary"
+                  className="w-full px-3 py-2 bg-[#111214] border border-[#2e3036] rounded-md text-zinc-100 text-sm focus:border-primary"
                 />
               </div>
               <div className="col-span-3">
-                <label className="text-[10px] text-slate-400 uppercase tracking-wider block mb-1 font-semibold">Preço (R$)</label>
+                <label className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1 font-semibold">
+                  Preço (R$)
+                </label>
                 <input
                   type="text"
                   value={customPrice}
                   onChange={(e) => setCustomPrice(e.target.value)}
                   placeholder="0,00"
-                  className="w-full px-3 py-2 bg-white/5 border border-primary/20 rounded-lg text-slate-100 text-sm font-mono text-right focus:border-primary"
+                  className="w-full px-3 py-2 bg-[#111214] border border-[#2e3036] rounded-md text-zinc-100 text-sm font-mono text-right focus:border-primary"
                 />
               </div>
               <div className="col-span-2">
-                <label className="text-[10px] text-slate-400 uppercase tracking-wider block mb-1 font-semibold">Qtd</label>
+                <label className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1 font-semibold">
+                  Qtd
+                </label>
                 <input
                   type="number"
                   value={customQty}
                   onChange={(e) => setCustomQty(Math.max(1, parseInt(e.target.value) || 1))}
-                  className="w-full px-3 py-2 bg-white/5 border border-primary/20 rounded-lg text-slate-100 text-sm text-center focus:border-primary"
+                  className="w-full px-3 py-2 bg-[#111214] border border-[#2e3036] rounded-md text-zinc-100 text-sm font-mono text-center focus:border-primary"
                 />
               </div>
-              <button type="submit" className="col-span-2 py-2 px-3 bg-primary hover:bg-primary/95 text-white rounded-lg text-xs font-semibold shadow-md shadow-black/40 transition-all cursor-pointer">
+              <button
+                type="submit"
+                className="col-span-2 py-2 px-3 bg-primary hover:bg-[#e57e00] text-[#111214] rounded-md text-xs font-semibold transition-colors cursor-pointer"
+              >
                 Adicionar
               </button>
             </form>
@@ -243,12 +256,12 @@ export function ProductGrid() {
         {/* Main list container */}
         {products.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div className="bg-white/5 p-4 rounded-full border border-white/5 mb-4">
-              <Barcode className="w-8 h-8 text-slate-600" />
+            <div className="bg-[#18191c] p-3.5 rounded-lg border border-[#2a2c31] mb-3">
+              <Barcode className="w-6 h-6 text-zinc-500" />
             </div>
-            <p className="text-slate-400 font-medium mb-1">Nenhum produto correspondente</p>
-            <p className="text-xs text-slate-500 max-w-[280px] mb-4">
-              O produto que você procura não está no banco local. Use o atalho de bypass ou registre-o rapidamente.
+            <p className="text-zinc-300 text-sm font-medium mb-1">Nenhum produto encontrado</p>
+            <p className="text-xs text-zinc-500 max-w-[280px] mb-4">
+              Não há correspondência no catálogo local.
             </p>
 
             <div className="flex flex-wrap justify-center gap-2">
@@ -256,7 +269,7 @@ export function ProductGrid() {
                 <button
                   onClick={handleSearchBlingOnDemand}
                   disabled={isSearchingBling}
-                  className="px-4 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 hover:text-emerald-200 text-xs font-semibold rounded-lg border border-emerald-500/30 transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-3.5 py-2 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 text-xs font-semibold rounded-md border border-emerald-500/30 transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {isSearchingBling ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -268,20 +281,20 @@ export function ProductGrid() {
               )}
               <button
                 onClick={() => setShowCustomItemRow(true)}
-                className="px-4 py-2 bg-primary hover:bg-primary/95 text-white text-xs font-semibold rounded-lg shadow-lg shadow-orange-955/20 transition-all cursor-pointer"
+                className="px-3.5 py-2 bg-primary hover:bg-[#e57e00] text-[#111214] text-xs font-semibold rounded-md transition-colors cursor-pointer"
               >
                 Item Avulso (Ctrl+N)
               </button>
               <button
                 onClick={() => setShowRegisterModal(true)}
-                className="px-4 py-2 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-xs font-semibold rounded-lg border border-white/10 transition-all cursor-pointer"
+                className="px-3.5 py-2 bg-[#1c1e22] hover:bg-[#25282e] text-zinc-200 text-xs font-semibold rounded-md border border-[#2e3036] transition-colors cursor-pointer"
               >
                 Cadastrar Novo
               </button>
             </div>
           </div>
         ) : (
-          <div ref={parentRef} className="flex-1 overflow-y-auto w-full px-4 py-2">
+          <div ref={parentRef} className="flex-1 overflow-y-auto w-full px-3 py-2">
             <div
               style={{
                 height: `${rowVirtualizer.getTotalSize()}px`,
@@ -296,49 +309,55 @@ export function ProductGrid() {
                   <div
                     key={virtualRow.index}
                     onClick={() => addToCart(product)}
-                    className={`absolute left-0 top-0 w-full flex items-center justify-between p-3.5 rounded-xl border transition-all cursor-pointer group select-none ${
+                    className={`absolute left-0 top-0 w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg border transition-colors cursor-pointer group select-none ${
                       isSelected
-                        ? "bg-primary/10 border-primary/50 shadow-md shadow-black/20"
-                        : "bg-white/2 border-white/5 hover:bg-white/5"
+                        ? "bg-primary/10 border-primary/60"
+                        : "bg-[#18191c] border-[#26282d] hover:border-[#383b42] hover:bg-[#1e2024]"
                     }`}
                     style={{
-                      height: `${virtualRow.size}px`,
+                      height: `${virtualRow.size - 6}px`,
                       transform: `translateY(${virtualRow.start}px)`,
                     }}
                   >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className={`p-2.5 rounded-lg border font-mono text-xs font-semibold ${
-                        isSelected ? "bg-primary/20 border-primary/40 text-primary" : "bg-white/5 border-white/5 text-slate-400"
-                      }`}>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`px-2 py-1.5 rounded-md border font-mono text-[11px] font-semibold shrink-0 ${
+                          isSelected
+                            ? "bg-primary/15 border-primary/40 text-primary"
+                            : "bg-[#111214] border-[#2a2c31] text-zinc-400"
+                        }`}
+                      >
                         {product.sku}
                       </div>
                       <div className="min-w-0">
-                        <h4 className={`font-semibold truncate text-sm transition-all ${
-                          isSelected ? "text-primary" : "text-slate-200 group-hover:text-slate-100"
-                        }`}>
+                        <h4
+                          className={`font-medium truncate text-sm ${
+                            isSelected ? "text-primary" : "text-zinc-100"
+                          }`}
+                        >
                           {product.name}
                         </h4>
                         <div className="flex items-center gap-2 mt-0.5">
                           {product.barcode && (
-                            <span className="text-[10px] text-slate-500 font-mono">
+                            <span className="text-[11px] text-zinc-500 font-mono">
                               {product.barcode}
                             </span>
                           )}
                           {product.bling_id && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-semibold uppercase tracking-wider">
+                            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 font-mono">
                               <LinkIcon className="w-2.5 h-2.5" />
-                              Bling ID: {product.bling_id}
+                              Bling
                             </span>
                           )}
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-base font-bold font-mono text-slate-100">
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-sm font-bold font-mono text-zinc-100">
                         {formatCurrency(product.price)}
                       </span>
-                      <div className="p-1.5 rounded-lg bg-white/5 group-hover:bg-primary group-hover:text-white transition-all">
-                        <Plus className="w-4 h-4 text-slate-400 group-hover:text-white" />
+                      <div className="p-1.5 rounded-md bg-[#222429] group-hover:bg-primary group-hover:text-[#111214] text-zinc-400 transition-colors">
+                        <Plus className="w-3.5 h-3.5" />
                       </div>
                     </div>
                   </div>
