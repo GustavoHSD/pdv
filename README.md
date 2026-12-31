@@ -1,7 +1,48 @@
-# Tauri + React + Typescript
+# Fuso PDV
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Desktop Point of Sale (POS) application built with Tauri 2, Rust, SQLite (`sqlx`), and React/TypeScript.
 
-## Recommended IDE Setup
+Features offline-first checkout, product catalog with FTS5 search and barcode/GTIN lookup, sales analytics, and Bling ERP synchronization.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## Project Structure
+
+- `core/` — Rust domain library (`core-pdv`), repositories, services, and SQLite migrations (`core/migrations/`)
+- `tauri-app/` — Tauri desktop shell and React UI (`tauri-app/ui/`)
+
+## Requirements
+
+- [Rust](https://www.rust-lang.org/tools/install)
+- [Node.js](https://nodejs.org/) (npm)
+- [Tauri v2 system prerequisites](https://v2.tauri.app/start/prerequisites/)
+
+## How to Run
+
+Install frontend dependencies:
+
+```bash
+cd tauri-app/ui
+npm install
+```
+
+Start the app in development mode:
+
+```bash
+cd tauri-app/ui
+npm run tauri dev
+```
+
+Build a production bundle:
+
+```bash
+cd tauri-app/ui
+npm run tauri build
+```
+
+## Database & Tests
+
+- SQLite migrations live in `core/migrations/` and run automatically on startup.
+- Run core tests:
+
+```bash
+cargo test -p core-pdv --lib
+```

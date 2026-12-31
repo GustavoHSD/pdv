@@ -1,4 +1,4 @@
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqliteJournalMode, SqliteSynchronous};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqliteSynchronous};
 use std::str::FromStr;
 
 pub async fn setup_database(database_url: &str) -> Result<SqlitePool, sqlx::Error> {
@@ -11,196 +11,175 @@ pub async fn setup_database(database_url: &str) -> Result<SqlitePool, sqlx::Erro
 
     let pool = SqlitePool::connect_with(connection_options).await?;
 
-    // Execute migrations programmatically
-    run_migrations(&pool).await?;
+    // Run embedded sqlx migrations from core/migrations/
+    sqlx::migrate!("./migrations").run(&pool).await?;
 
     Ok(pool)
 }
 
-async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    // Create products table
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS products (
-            id TEXT PRIMARY KEY NOT NULL,
-            sku TEXT UNIQUE NOT NULL,
-            name TEXT NOT NULL,
-            price INTEGER NOT NULL,
-            barcode TEXT,
-            bling_id TEXT UNIQUE,
-            is_active INTEGER DEFAULT 1 NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
-            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
-            last_bling_sync DATETIME
-        );"
-    )
-    .execute(&mut *tx)
-    .await?;
+    #[tokio::test]
+    async fn baseline_migration_creates_schema_and_tracks_version() {
+        let pool = setup_database("sqlite::memory:")
+            .await
+            .expect("setup_database should succeed on fresh db");
 
-    // Safe Alter Table queries for existing database tables
-    let _ = sqlx::query("ALTER TABLE products ADD COLUMN is_active INTEGER DEFAULT 1 NOT NULL;").execute(&mut *tx).await;
-    let _ = sqlx::query("ALTER TABLE products ADD COLUMN updated_at DATETIME;").execute(&mut *tx).await;
-    let _ = sqlx::query("UPDATE products SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL;").execute(&mut *tx).await;
-    let _ = sqlx::query("ALTER TABLE products ADD COLUMN last_bling_sync DATETIME;").execute(&mut *tx).await;
-    let _ = sqlx::query("ALTER TABLE products ADD COLUMN barcode TEXT;").execute(&mut *tx).await;
-    let _ = sqlx::query("ALTER TABLE sales ADD COLUMN payment_method TEXT;").execute(&mut *tx).await;
-    let _ = sqlx::query("ALTER TABLE sales ADD COLUMN discount_cents INTEGER DEFAULT 0;").execute(&mut *tx).await;
+        // Verify _sqlx_migrations recorded the baseline
+        let applied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(applied, 1);
 
-    // Create sales table
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS sales (
-            id TEXT PRIMARY KEY NOT NULL,
-            total_amount INTEGER NOT NULL,
-            sync_status TEXT CHECK(sync_status IN ('pending', 'synchronized', 'failed')) DEFAULT 'pending' NOT NULL,
-            payment_method TEXT,
-            discount_cents INTEGER DEFAULT 0 NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
-        );"
-    )
-    .execute(&mut *tx)
-    .await?;
+        // Verify all expected tables exist
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
 
-    // Create sale_items table
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS sale_items (
-            id TEXT PRIMARY KEY NOT NULL,
-            sale_id TEXT NOT NULL,
-            product_id TEXT,
-            custom_name TEXT,
-            quantity INTEGER NOT NULL,
-            unit_price INTEGER NOT NULL,
-            subtotal INTEGER NOT NULL,
-            FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE,
-            FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL
-        );"
-    )
-    .execute(&mut *tx)
-    .await?;
+        for expected in [
+            "_sqlx_migrations",
+            "gtin_cache",
+            "products",
+            "products_fts",
+            "sale_items",
+            "sale_syncs",
+            "sales",
+            "settings",
+        ] {
+            assert!(
+                tables.contains(&expected.to_string()),
+                "Missing expected table: {expected}"
+            );
+        }
 
-    // Create settings table
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS settings (
-            key TEXT PRIMARY KEY NOT NULL,
-            value TEXT NOT NULL
-        );"
-    )
-    .execute(&mut *tx)
-    .await?;
+        // Verify default setting seeded
+        let bling_enabled: String = sqlx::query_scalar(
+            "SELECT value FROM settings WHERE key = 'bling_integration_enabled'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(bling_enabled, "1");
 
-    // Create gtin_cache table for fast local GTIN lookups
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS gtin_cache (
-            gtin TEXT PRIMARY KEY NOT NULL,
-            description TEXT NOT NULL,
-            brand TEXT,
-            category TEXT,
-            image_url TEXT,
-            source TEXT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL
-        );"
-    )
-    .execute(&mut *tx)
-    .await?;
+        // Verify FTS5 insert/update/delete triggers work
+        sqlx::query(
+            "INSERT INTO products (id, sku, name, price, barcode, is_active) VALUES ('p1', 'SKU-1', 'Cafe Especial', 1500, '7891234567890', 1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
 
-    // Create sale_syncs table
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS sale_syncs (
-            id TEXT PRIMARY KEY NOT NULL,
-            sale_id TEXT NOT NULL,
-            sync_type TEXT CHECK(sync_type IN ('caixa', 'contas_receber')) NOT NULL,
-            bling_id TEXT NOT NULL,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
-            FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE
-        );"
-    )
-    .execute(&mut *tx)
-    .await?;
+        let matched: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM products_fts WHERE products_fts MATCH '\"7891234567890\"*'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(matched, 1);
 
-    sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('bling_integration_enabled', '1');")
-        .execute(&mut *tx)
-        .await?;
+        // Soft-delete should remove from FTS via trg_products_au
+        sqlx::query("UPDATE products SET is_active = 0 WHERE id = 'p1'")
+            .execute(&pool)
+            .await
+            .unwrap();
 
-    // Create indexes
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_products_sku ON products(sku);")
-        .execute(&mut *tx)
-        .await?;
+        let matched_after: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM products_fts WHERE products_fts MATCH '\"Cafe\"*'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(matched_after, 0);
+    }
 
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sales_sync_status ON sales(sync_status);")
-        .execute(&mut *tx)
-        .await?;
+    #[tokio::test]
+    async fn baseline_migration_is_idempotent_on_existing_database() {
+        let tmp_dir = std::env::temp_dir().join(format!("pdv_mig_test_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let db_path = tmp_dir.join("existing.db");
+        let db_url = format!("sqlite://{}", db_path.to_string_lossy());
 
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sales_dash ON sales(created_at, total_amount, sync_status);")
-        .execute(&mut *tx)
-        .await?;
+        // Simulate an existing pre-sqlx database with existing data and no _sqlx_migrations table
+        {
+            let opts = SqliteConnectOptions::from_str(&db_url)
+                .unwrap()
+                .create_if_missing(true);
+            let pool = SqlitePool::connect_with(opts).await.unwrap();
+            sqlx::query(
+                "CREATE TABLE products (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sku TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    price INTEGER NOT NULL,
+                    barcode TEXT,
+                    bling_id TEXT UNIQUE,
+                    is_active INTEGER DEFAULT 1 NOT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL,
+                    last_bling_sync DATETIME
+                );",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO products (id, sku, name, price, barcode, is_active) VALUES ('existing-1', 'EX-1', 'Produto Existente', 990, '7890000000001', 1)",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO products (id, sku, name, price, barcode, is_active) VALUES ('inactive-1', 'IN-1', 'Produto Inativo', 500, NULL, 0)",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+        }
 
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sale_items_dash ON sale_items(product_id, quantity, subtotal);")
-        .execute(&mut *tx)
-        .await?;
+        // Now open via setup_database (runs sqlx baseline migration)
+        let pool = setup_database(&db_url)
+            .await
+            .expect("setup_database should cleanly baseline existing db");
 
-    sqlx::query("CREATE INDEX IF NOT EXISTS idx_sale_syncs_sale_id ON sale_syncs(sale_id);")
-        .execute(&mut *tx)
-        .await?;
+        // Existing rows preserved
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM products")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 2);
 
-    // Drop and recreate FTS5 virtual table to include barcode
-    sqlx::query("DROP TABLE IF EXISTS products_fts;")
-        .execute(&mut *tx)
-        .await?;
+        // Active existing product indexed into FTS5, inactive excluded
+        // (External-content FTS5 tables must be queried via MATCH to inspect the index)
+        let active_matches: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM products_fts WHERE products_fts MATCH '\"Existente\"*'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(active_matches, 1);
 
-    sqlx::query(
-        "CREATE VIRTUAL TABLE products_fts USING fts5(
-            id UNINDEXED,
-            sku,
-            name,
-            barcode,
-            content='products',
-            content_rowid='rowid'
-        );"
-    )
-    .execute(&mut *tx)
-    .await?;
+        let inactive_matches: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM products_fts WHERE products_fts MATCH '\"Inativo\"*'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(inactive_matches, 0);
 
-    // Triggers for syncing products to products_fts (only active items)
-    sqlx::query("DROP TRIGGER IF EXISTS trg_products_ai;")
-        .execute(&mut *tx)
-        .await?;
+        // Running setup_database a second time is a no-op
+        pool.close().await;
+        let pool2 = setup_database(&db_url)
+            .await
+            .expect("second setup_database call should succeed");
+        pool2.close().await;
 
-    sqlx::query(
-        "CREATE TRIGGER trg_products_ai AFTER INSERT ON products WHEN new.is_active = 1 BEGIN
-            INSERT INTO products_fts(rowid, id, sku, name, barcode) VALUES (new.rowid, new.id, new.sku, new.name, new.barcode);
-        END;"
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    sqlx::query("DROP TRIGGER IF EXISTS trg_products_ad;")
-        .execute(&mut *tx)
-        .await?;
-
-    sqlx::query(
-        "CREATE TRIGGER trg_products_ad AFTER DELETE ON products WHEN old.is_active = 1 BEGIN
-            INSERT INTO products_fts(products_fts, rowid, id, sku, name, barcode) VALUES('delete', old.rowid, old.id, old.sku, old.name, old.barcode);
-        END;"
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    sqlx::query("DROP TRIGGER IF EXISTS trg_products_au;")
-        .execute(&mut *tx)
-        .await?;
-
-    sqlx::query(
-        "CREATE TRIGGER trg_products_au AFTER UPDATE ON products BEGIN
-            INSERT INTO products_fts(products_fts, rowid, id, sku, name, barcode)
-            SELECT 'delete', old.rowid, old.id, old.sku, old.name, old.barcode WHERE old.is_active = 1;
-            
-            INSERT INTO products_fts(rowid, id, sku, name, barcode)
-            SELECT new.rowid, new.id, new.sku, new.name, new.barcode WHERE new.is_active = 1;
-        END;"
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
-    Ok(())
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
 }
