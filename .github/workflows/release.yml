@@ -100,7 +100,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: tauri-app
-          tauriScript: npm --prefix ui run tauri
+          tauriScript: node ui/node_modules/@tauri-apps/cli/tauri.js
           tagName: ${{ github.ref_name }}
           releaseName: Fuso PDV ${{ github.ref_name }}
           releaseBody: See the assets below to download and install Fuso PDV.
