@@ -192,7 +192,7 @@ impl BlingService {
                 .timeout(std::time::Duration::from_secs(15))
                 .build()
                 .unwrap_or_default(),
-            api_url: api_url.unwrap_or_else(|| "https://www.bling.com.br/Api/v3".to_string()),
+            api_url: api_url.unwrap_or_else(|| "https://api.bling.com.br/Api/v3".to_string()),
         }
     }
 
@@ -1856,6 +1856,18 @@ mod tests {
         assert_eq!(db_sale.total_amount, 3000);
         assert_eq!(db_sale.discount_cents, 500);
         assert_eq!(db_items.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn test_default_bling_api_url() {
+        let pool = setup_database("sqlite::memory:")
+            .await
+            .expect("Failed to initialize database");
+        let product_repo = Arc::new(SqliteProductRepository::new(pool.clone()));
+        let sale_repo = Arc::new(SqliteSaleRepository::new(pool.clone()));
+
+        let service = BlingService::new(product_repo, sale_repo, pool, None);
+        assert_eq!(service.api_url, "https://api.bling.com.br/Api/v3");
     }
 }
 
