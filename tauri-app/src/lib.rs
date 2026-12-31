@@ -155,7 +155,6 @@ pub fn run() {
             commands::catalog_commands::sync_barcode_to_bling,
             commands::catalog_commands::test_channel,
             commands::auth_commands::get_stalwart_auth_status,
-            commands::auth_commands::save_stalwart_config,
             commands::auth_commands::start_stalwart_login,
             commands::auth_commands::complete_stalwart_login,
             commands::auth_commands::login_with_stalwart,

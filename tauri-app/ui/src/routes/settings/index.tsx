@@ -1,6 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useRef, useEffect, useState } from "react";
-import { Sparkles, Monitor, Coins, CreditCard, ShieldCheck, LogIn, LogOut, RefreshCw } from "lucide-react";
+import { Sparkles, Monitor, Coins, CreditCard, ShieldCheck, LogIn, LogOut } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useForm } from "@tanstack/react-form";
 import { useAppContext } from "../../context/AppContext";
@@ -9,11 +9,8 @@ import {
   getSetting,
   setSetting,
   getStalwartAuthStatus,
-  saveStalwartConfig,
-  loginWithStalwart,
   startStalwartLogin,
   completeStalwartLogin,
-  refreshStalwartToken,
   logoutStalwart,
   type StalwartAuthStatus,
 } from "../../lib/tauri";
@@ -79,125 +76,63 @@ export function SettingsView() {
   const [cardFees, setCardFees] = useState<Record<string, string>>({});
   const [isBlingAuthCodeGlow, setIsBlingAuthCodeGlow] = useState(false);
 
-  // Stalwart OIDC + PKCE state
-  const [stalwartStatus, setStalwartStatus] = useState<StalwartAuthStatus | null>(null);
-  const [stalwartIssuer, setStalwartIssuer] = useState("");
-  const [stalwartClientId, setStalwartClientId] = useState("fuso-pdv");
-  const [stalwartRedirectUri, setStalwartRedirectUri] = useState("https://redirect.fusoferramentas.com.br/");
-  const [stalwartScopes, setStalwartScopes] = useState("openid profile email offline_access");
-  const [stalwartBusy, setStalwartBusy] = useState(false);
-  const [stalwartFeedback, setStalwartFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
-  const applyStalwartStatus = (status: StalwartAuthStatus) => {
-    setStalwartStatus(status);
-    setStalwartIssuer(status.issuer_url);
-    setStalwartClientId(status.client_id);
-    setStalwartRedirectUri(status.redirect_uri);
-    setStalwartScopes(status.scopes);
-  };
+  // Fuso Ferramentas account state
+  const [accountStatus, setAccountStatus] = useState<StalwartAuthStatus | null>(null);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountFeedback, setAccountFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
     getStalwartAuthStatus()
-      .then(applyStalwartStatus)
-      .catch((err) => console.error("Erro ao carregar status Stalwart:", err));
+      .then(setAccountStatus)
+      .catch((err) => console.error("Erro ao carregar status da conta:", err));
   }, []);
 
   useEffect(() => {
     if (stalwartCode && stalwartState) {
-      setStalwartBusy(true);
-      setStalwartFeedback(null);
+      setAccountBusy(true);
+      setAccountFeedback(null);
       completeStalwartLogin(stalwartCode, stalwartState)
         .then((status) => {
-          applyStalwartStatus(status);
-          setStalwartFeedback({ type: "ok", text: "Login Stalwart concluído via deep link!" });
+          setAccountStatus(status);
+          setAccountFeedback({ type: "ok", text: "Login concluído com sucesso!" });
           router.navigate({ to: "/settings", search: {} });
         })
         .catch((err) => {
           const msg = typeof err === "object" && err?.message ? err.message : String(err);
-          setStalwartFeedback({ type: "err", text: msg });
+          setAccountFeedback({ type: "err", text: msg });
         })
-        .finally(() => setStalwartBusy(false));
+        .finally(() => setAccountBusy(false));
     }
   }, [stalwartCode, stalwartState, router]);
 
-  const handleSaveStalwartConfig = async () => {
-    setStalwartBusy(true);
-    setStalwartFeedback(null);
+  const handleAccountLogin = async () => {
+    setAccountBusy(true);
+    setAccountFeedback(null);
     try {
-      const status = await saveStalwartConfig({
-        issuer_url: stalwartIssuer.trim(),
-        client_id: stalwartClientId.trim(),
-        redirect_uri: stalwartRedirectUri.trim(),
-        scopes: stalwartScopes.trim(),
+      const req = await startStalwartLogin();
+      await openUrl(req.authorize_url);
+      setAccountFeedback({
+        type: "ok",
+        text: "Navegador aberto. Conclua o login na sua conta Fuso Ferramentas para retornar ao PDV.",
       });
-      applyStalwartStatus(status);
-      setStalwartFeedback({ type: "ok", text: "Configuração Stalwart salva." });
     } catch (err: any) {
-      setStalwartFeedback({ type: "err", text: err?.message || String(err) });
+      setAccountFeedback({ type: "err", text: err?.message || String(err) });
     } finally {
-      setStalwartBusy(false);
+      setAccountBusy(false);
     }
   };
 
-  const handleStalwartLogin = async () => {
-    setStalwartBusy(true);
-    setStalwartFeedback(null);
-    try {
-      await saveStalwartConfig({
-        issuer_url: stalwartIssuer.trim(),
-        client_id: stalwartClientId.trim(),
-        redirect_uri: stalwartRedirectUri.trim(),
-        scopes: stalwartScopes.trim(),
-      });
-
-      const isLoopback =
-        stalwartRedirectUri.trim().startsWith("http://127.0.0.1:") ||
-        stalwartRedirectUri.trim().startsWith("http://localhost:");
-
-      if (isLoopback) {
-        const status = await loginWithStalwart();
-        applyStalwartStatus(status);
-        setStalwartFeedback({ type: "ok", text: "Autenticado no Stalwart com sucesso!" });
-      } else {
-        const req = await startStalwartLogin();
-        await openUrl(req.authorize_url);
-        setStalwartFeedback({
-          type: "ok",
-          text: "Navegador aberto. Conclua o login no Stalwart para retornar ao PDV.",
-        });
-      }
-    } catch (err: any) {
-      setStalwartFeedback({ type: "err", text: err?.message || String(err) });
-    } finally {
-      setStalwartBusy(false);
-    }
-  };
-
-  const handleStalwartRefresh = async () => {
-    setStalwartBusy(true);
-    setStalwartFeedback(null);
-    try {
-      const status = await refreshStalwartToken();
-      applyStalwartStatus(status);
-      setStalwartFeedback({ type: "ok", text: "Token Stalwart renovado com sucesso." });
-    } catch (err: any) {
-      setStalwartFeedback({ type: "err", text: err?.message || String(err) });
-    } finally {
-      setStalwartBusy(false);
-    }
-  };
-
-  const handleStalwartLogout = async () => {
-    setStalwartBusy(true);
-    setStalwartFeedback(null);
+  const handleAccountLogout = async () => {
+    setAccountBusy(true);
+    setAccountFeedback(null);
     try {
       const status = await logoutStalwart();
-      applyStalwartStatus(status);
-      setStalwartFeedback({ type: "ok", text: "Sessão Stalwart encerrada." });
+      setAccountStatus(status);
+      setAccountFeedback({ type: "ok", text: "Sessão encerrada." });
     } catch (err: any) {
-      setStalwartFeedback({ type: "err", text: err?.message || String(err) });
+      setAccountFeedback({ type: "err", text: err?.message || String(err) });
     } finally {
-      setStalwartBusy(false);
+      setAccountBusy(false);
     }
   };
 
@@ -290,136 +225,64 @@ export function SettingsView() {
 
       <div className="flex-1 grid grid-cols-12 gap-6 min-h-0">
         <div className="col-span-12 glass-panel rounded-2xl border border-white/5 p-6 flex flex-col space-y-6 overflow-y-auto">
-          {/* Stalwart OIDC + PKCE Auth Section */}
+          {/* Conta Fuso Ferramentas */}
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-primary uppercase tracking-wider flex items-center gap-2">
               <ShieldCheck className="w-4.5 h-4.5 text-primary" />
-              Autenticação Stalwart (OIDC + PKCE)
+              Conta Fuso Ferramentas
             </h3>
 
-            <div className="bg-white/2 border border-white/5 rounded-xl p-5 space-y-4">
+            <div className="bg-white/2 border border-white/5 rounded-xl p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h4 className="font-semibold text-slate-200 text-sm">Conta Conectada</h4>
+                  <h4 className="font-semibold text-slate-200 text-sm">
+                    {accountStatus?.is_authenticated
+                      ? accountStatus.user_name || accountStatus.user_email || "Conta conectada"
+                      : "Nenhuma conta conectada"}
+                  </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {stalwartStatus?.is_authenticated ? (
+                    {accountStatus?.is_authenticated ? (
                       <span className="text-emerald-400 font-medium">
-                        ✅ Conectado como {stalwartStatus.user_email || stalwartStatus.user_name || stalwartStatus.user_sub || "usuário Stalwart"}
-                        {stalwartStatus.expires_at
-                          ? ` (expira em ${new Date(stalwartStatus.expires_at * 1000).toLocaleString("pt-BR")})`
-                          : ""}
+                        Conectado{accountStatus.user_email ? ` (${accountStatus.user_email})` : ""}
                       </span>
                     ) : (
-                      <span className="text-slate-400">
-                        Nenhuma sessão Stalwart ativa. Configure o servidor e faça login com OIDC + PKCE (sem client secret).
-                      </span>
+                      <span>Entre com sua conta Fuso Ferramentas para conectar este PDV.</span>
                     )}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {stalwartStatus?.is_authenticated && stalwartStatus.has_refresh_token && (
+                  {accountStatus?.is_authenticated ? (
                     <button
                       type="button"
-                      disabled={stalwartBusy}
-                      onClick={handleStalwartRefresh}
-                      className="px-3 py-2 bg-white/5 hover:bg-white/10 text-slate-200 rounded-lg text-xs font-semibold border border-white/10 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      Renovar Token
-                    </button>
-                  )}
-                  {stalwartStatus?.is_authenticated && (
-                    <button
-                      type="button"
-                      disabled={stalwartBusy}
-                      onClick={handleStalwartLogout}
-                      className="px-3 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 rounded-lg text-xs font-semibold border border-rose-500/30 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                      disabled={accountBusy}
+                      onClick={handleAccountLogout}
+                      className="px-3.5 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 rounded-lg text-xs font-semibold border border-rose-500/30 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       Sair
                     </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={accountBusy}
+                      onClick={handleAccountLogin}
+                      className="px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      {accountBusy ? "Aguardando..." : "Entrar com Fuso Ferramentas"}
+                    </button>
                   )}
-                  <button
-                    type="button"
-                    disabled={stalwartBusy || !stalwartIssuer.trim()}
-                    onClick={handleStalwartLogin}
-                    className="px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    {stalwartBusy ? "Aguardando..." : "Entrar com Stalwart"}
-                  </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">
-                    URL do Servidor Stalwart (Issuer)
-                  </label>
-                  <input
-                    type="text"
-                    value={stalwartIssuer}
-                    onChange={(e) => setStalwartIssuer(e.target.value)}
-                    placeholder="https://mail.seudominio.com.br"
-                    className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 placeholder-slate-600 focus:border-primary focus:ring-1 focus:ring-primary text-xs font-mono"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">
-                    Client ID (Obrigatório para redirect HTTPS; opcional em loopback)
-                  </label>
-                  <input
-                    type="text"
-                    value={stalwartClientId}
-                    onChange={(e) => setStalwartClientId(e.target.value)}
-                    placeholder="fuso-pdv"
-                    className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 placeholder-slate-600 focus:border-primary focus:ring-1 focus:ring-primary text-xs font-mono"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">
-                    Redirect URI
-                  </label>
-                  <input
-                    type="text"
-                    value={stalwartRedirectUri}
-                    onChange={(e) => setStalwartRedirectUri(e.target.value)}
-                    placeholder="https://redirect.fusoferramentas.com.br/"
-                    className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 placeholder-slate-600 focus:border-primary focus:ring-1 focus:ring-primary text-xs font-mono"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">
-                    Scopes OIDC
-                  </label>
-                  <input
-                    type="text"
-                    value={stalwartScopes}
-                    onChange={(e) => setStalwartScopes(e.target.value)}
-                    placeholder="openid profile email offline_access"
-                    className="w-full px-3 py-2.5 bg-white/5 border border-white/10 rounded-lg text-slate-100 placeholder-slate-600 focus:border-primary focus:ring-1 focus:ring-primary text-xs font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
+              {accountFeedback && (
                 <div className="text-xs">
-                  {stalwartFeedback && (
-                    <span className={stalwartFeedback.type === "ok" ? "text-emerald-400" : "text-rose-400"}>
-                      {stalwartFeedback.text}
-                    </span>
-                  )}
+                  <span className={accountFeedback.type === "ok" ? "text-emerald-400" : "text-rose-400"}>
+                    {accountFeedback.text}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  disabled={stalwartBusy}
-                  onClick={handleSaveStalwartConfig}
-                  className="px-3.5 py-2 bg-white/5 hover:bg-white/10 text-slate-200 rounded-lg text-xs font-semibold border border-white/10 cursor-pointer disabled:opacity-40"
-                >
-                  Salvar Config Stalwart
-                </button>
-              </div>
+              )}
             </div>
           </div>
 

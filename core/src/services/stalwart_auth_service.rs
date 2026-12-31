@@ -11,10 +11,11 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use url::Url;
 
+pub const DEFAULT_STALWART_ISSUER_URL: &str = "https://mail.fusoferramentas.com.br";
 pub const DEFAULT_STALWART_CLIENT_ID: &str = "fuso-pdv";
 pub const DEFAULT_STALWART_REDIRECT_URI: &str = "https://redirect.fusoferramentas.com.br/";
 pub const DEFAULT_STALWART_DEEP_LINK_CALLBACK: &str = "pdv://stalwart-callback";
-pub const DEFAULT_STALWART_SCOPES: &str = "openid profile email offline_access";
+pub const DEFAULT_STALWART_SCOPES: &str = "openid offline_access";
 
 const SETTING_ISSUER_URL: &str = "stalwart_issuer_url";
 const SETTING_CLIENT_ID: &str = "stalwart_client_id";
@@ -187,7 +188,11 @@ impl StalwartAuthService {
     }
 
     pub async fn get_config(&self) -> Result<StalwartConfig, String> {
-        let issuer_url = self.get_setting(SETTING_ISSUER_URL).await?.unwrap_or_default();
+        let issuer_url = self
+            .get_setting(SETTING_ISSUER_URL)
+            .await?
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_STALWART_ISSUER_URL.to_string());
         let client_id = self
             .get_setting(SETTING_CLIENT_ID)
             .await?

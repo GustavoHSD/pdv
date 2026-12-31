@@ -2,7 +2,7 @@ use crate::commands::CommandError;
 use crate::AppState;
 use core_pdv::services::stalwart_auth_service::{
     await_loopback_callback, bind_loopback_callback_listener, StalwartAuthStatus,
-    StalwartAuthorizationRequest, StalwartConfig,
+    StalwartAuthorizationRequest,
 };
 use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
@@ -12,23 +12,6 @@ use tauri_plugin_opener::OpenerExt;
 pub async fn get_stalwart_auth_status(
     state: State<'_, AppState>,
 ) -> Result<StalwartAuthStatus, CommandError> {
-    state
-        .stalwart_auth_service
-        .get_status()
-        .await
-        .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn save_stalwart_config(
-    config: StalwartConfig,
-    state: State<'_, AppState>,
-) -> Result<StalwartAuthStatus, CommandError> {
-    state
-        .stalwart_auth_service
-        .save_config(config)
-        .await
-        .map_err(CommandError::from)?;
     state
         .stalwart_auth_service
         .get_status()

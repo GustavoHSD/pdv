@@ -280,13 +280,6 @@ export async function deleteSale(saleId: string): Promise<void> {
   return invoke<void>("delete_sale", { saleId });
 }
 
-export interface StalwartConfig {
-  issuer_url: string;
-  client_id: string;
-  redirect_uri: string;
-  scopes: string;
-}
-
 export interface StalwartAuthStatus {
   is_authenticated: boolean;
   issuer_url: string;
@@ -308,10 +301,6 @@ export interface StalwartAuthorizationRequest {
 
 export async function getStalwartAuthStatus(): Promise<StalwartAuthStatus> {
   return invoke<StalwartAuthStatus>("get_stalwart_auth_status");
-}
-
-export async function saveStalwartConfig(config: StalwartConfig): Promise<StalwartAuthStatus> {
-  return invoke<StalwartAuthStatus>("save_stalwart_config", { config });
 }
 
 export async function startStalwartLogin(): Promise<StalwartAuthorizationRequest> {
