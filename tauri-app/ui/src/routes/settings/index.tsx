@@ -1,20 +1,32 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useRef, useEffect, useState } from "react";
-import { Sparkles, Monitor, Coins, CreditCard } from "lucide-react";
+import { Sparkles, Monitor, Coins, CreditCard, ShieldCheck, LogIn, LogOut } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useForm } from "@tanstack/react-form";
 import { useAppContext } from "../../context/AppContext";
 import { normalizePixKey } from "../../helpers/pix";
-import { getSetting, setSetting } from "../../lib/tauri";
+import {
+  getSetting,
+  setSetting,
+  getStalwartAuthStatus,
+  startStalwartLogin,
+  completeStalwartLogin,
+  logoutStalwart,
+  type StalwartAuthStatus,
+} from "../../lib/tauri";
 
 type SettingsSearch = {
   code?: string;
+  stalwartCode?: string;
+  stalwartState?: string;
 };
 
 export const Route = createFileRoute("/settings/")({
   validateSearch: (search: Record<string, unknown>): SettingsSearch => {
     return {
       code: search.code as string | undefined,
+      stalwartCode: search.stalwartCode as string | undefined,
+      stalwartState: search.stalwartState as string | undefined,
     };
   },
   beforeLoad: async () => {
@@ -56,13 +68,73 @@ export function SettingsView() {
     saveAllSettingsMutation,
   } = useAppContext();
 
-  const { code } = Route.useSearch();
+  const { code, stalwartCode, stalwartState } = Route.useSearch();
   const { preloadSettings } = Route.useRouteContext();
   const router = useRouter();
 
   const authCodeInputRef = useRef<HTMLInputElement>(null);
   const [cardFees, setCardFees] = useState<Record<string, string>>({});
   const [isBlingAuthCodeGlow, setIsBlingAuthCodeGlow] = useState(false);
+
+  // Fuso Ferramentas account state
+  const [accountStatus, setAccountStatus] = useState<StalwartAuthStatus | null>(null);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountFeedback, setAccountFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    getStalwartAuthStatus()
+      .then(setAccountStatus)
+      .catch((err) => console.error("Erro ao carregar status da conta:", err));
+  }, []);
+
+  useEffect(() => {
+    if (stalwartCode && stalwartState) {
+      setAccountBusy(true);
+      setAccountFeedback(null);
+      completeStalwartLogin(stalwartCode, stalwartState)
+        .then((status) => {
+          setAccountStatus(status);
+          setAccountFeedback({ type: "ok", text: "Login concluído com sucesso!" });
+          router.navigate({ to: "/settings", search: {} });
+        })
+        .catch((err) => {
+          const msg = typeof err === "object" && err?.message ? err.message : String(err);
+          setAccountFeedback({ type: "err", text: msg });
+        })
+        .finally(() => setAccountBusy(false));
+    }
+  }, [stalwartCode, stalwartState, router]);
+
+  const handleAccountLogin = async () => {
+    setAccountBusy(true);
+    setAccountFeedback(null);
+    try {
+      const req = await startStalwartLogin();
+      await openUrl(req.authorize_url);
+      setAccountFeedback({
+        type: "ok",
+        text: "Navegador aberto. Conclua o login na sua conta Fuso Ferramentas para retornar ao PDV.",
+      });
+    } catch (err: any) {
+      setAccountFeedback({ type: "err", text: err?.message || String(err) });
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const handleAccountLogout = async () => {
+    setAccountBusy(true);
+    setAccountFeedback(null);
+    try {
+      const status = await logoutStalwart();
+      setAccountStatus(status);
+      setAccountFeedback({ type: "ok", text: "Sessão encerrada." });
+    } catch (err: any) {
+      setAccountFeedback({ type: "err", text: err?.message || String(err) });
+    } finally {
+      setAccountBusy(false);
+    }
+  };
 
   // Initialize TanStack Form
   const form = useForm({
@@ -153,6 +225,67 @@ export function SettingsView() {
 
       <div className="flex-1 grid grid-cols-12 gap-6 min-h-0">
         <div className="col-span-12 glass-panel rounded-2xl border border-white/5 p-6 flex flex-col space-y-6 overflow-y-auto">
+          {/* Conta Fuso Ferramentas */}
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold text-primary uppercase tracking-wider flex items-center gap-2">
+              <ShieldCheck className="w-4.5 h-4.5 text-primary" />
+              Conta Fuso Ferramentas
+            </h3>
+
+            <div className="bg-white/2 border border-white/5 rounded-xl p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-semibold text-slate-200 text-sm">
+                    {accountStatus?.is_authenticated
+                      ? accountStatus.user_name || accountStatus.user_email || "Conta conectada"
+                      : "Nenhuma conta conectada"}
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {accountStatus?.is_authenticated ? (
+                      <span className="text-emerald-400 font-medium">
+                        Conectado{accountStatus.user_email ? ` (${accountStatus.user_email})` : ""}
+                      </span>
+                    ) : (
+                      <span>Entre com sua conta Fuso Ferramentas para conectar este PDV.</span>
+                    )}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {accountStatus?.is_authenticated ? (
+                    <button
+                      type="button"
+                      disabled={accountBusy}
+                      onClick={handleAccountLogout}
+                      className="px-3.5 py-2 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 rounded-lg text-xs font-semibold border border-rose-500/30 flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Sair
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={accountBusy}
+                      onClick={handleAccountLogin}
+                      className="px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      {accountBusy ? "Aguardando..." : "Entrar com Fuso Ferramentas"}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {accountFeedback && (
+                <div className="text-xs">
+                  <span className={accountFeedback.type === "ok" ? "text-emerald-400" : "text-rose-400"}>
+                    {accountFeedback.text}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-primary uppercase tracking-wider flex items-center gap-2">
               <Sparkles className="w-4.5 h-4.5 text-primary" />
