@@ -10,24 +10,19 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as BlingMappingIndexRouteImport } from './routes/bling-mapping/index'
-import { Route as CatalogIndexRouteImport } from './routes/catalog/index'
-import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
+import { Route as CatalogIndexRouteImport } from './routes/catalog/index'
+import { Route as BlingMappingIndexRouteImport } from './routes/bling-mapping/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BlingMappingIndexRoute = BlingMappingIndexRouteImport.update({
-  id: '/bling-mapping/',
-  path: '/bling-mapping/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CatalogIndexRoute = CatalogIndexRouteImport.update({
-  id: '/catalog/',
-  path: '/catalog/',
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
@@ -35,9 +30,14 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   path: '/dashboard/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsIndexRoute = SettingsIndexRouteImport.update({
-  id: '/settings/',
-  path: '/settings/',
+const CatalogIndexRoute = CatalogIndexRouteImport.update({
+  id: '/catalog/',
+  path: '/catalog/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlingMappingIndexRoute = BlingMappingIndexRouteImport.update({
+  id: '/bling-mapping/',
+  path: '/bling-mapping/',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -66,7 +66,11 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/bling-mapping/' | '/catalog/' | '/dashboard/' | '/settings/'
+    | '/'
+    | '/bling-mapping/'
+    | '/catalog/'
+    | '/dashboard/'
+    | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to: '/' | '/bling-mapping' | '/catalog' | '/dashboard' | '/settings'
   id:
@@ -95,18 +99,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/bling-mapping/': {
-      id: '/bling-mapping/'
-      path: '/bling-mapping'
-      fullPath: '/bling-mapping/'
-      preLoaderRoute: typeof BlingMappingIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/catalog/': {
-      id: '/catalog/'
-      path: '/catalog'
-      fullPath: '/catalog/'
-      preLoaderRoute: typeof CatalogIndexRouteImport
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard/': {
@@ -116,11 +113,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/': {
-      id: '/settings/'
-      path: '/settings'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof SettingsIndexRouteImport
+    '/catalog/': {
+      id: '/catalog/'
+      path: '/catalog'
+      fullPath: '/catalog/'
+      preLoaderRoute: typeof CatalogIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bling-mapping/': {
+      id: '/bling-mapping/'
+      path: '/bling-mapping'
+      fullPath: '/bling-mapping/'
+      preLoaderRoute: typeof BlingMappingIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
   }

@@ -72,7 +72,7 @@ export function CatalogView() {
                 .catch((err: any) => showToast(err.message || "Falha ao iniciar sincronização", "error"));
             }}
             disabled={!isBlingEnabled}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-[#e57e00] text-[#111214] rounded-md text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-[#e57e00] text-white rounded-md text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             title={!isBlingEnabled ? "Integração desativada" : ""}
           >
             <RefreshCw className="w-3.5 h-3.5" />

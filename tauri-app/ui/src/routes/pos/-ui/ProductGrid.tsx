@@ -6,8 +6,9 @@ import {
   lookupGtin,
   searchBlingProductsOnDemand,
 } from "../../../lib/tauri";
-import { useState, useRef, FormEvent } from "react";
+import { useState, useRef, useEffect, FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { isValidGtin } from "../../../helpers/barcode";
 
 export function ProductGrid() {
   const queryClient = useQueryClient();
@@ -45,11 +46,23 @@ export function ProductGrid() {
   const [isLookingUpGtin, setIsLookingUpGtin] = useState(false);
   const [isSearchingBling, setIsSearchingBling] = useState(false);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
+  const autoSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSubmittingRef = useRef(false);
 
-  const handleBarcodeSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const code = barcodeInput.trim();
-    if (!code || isLookingUpGtin) return;
+  const clearAutoSubmitTimer = () => {
+    if (autoSubmitTimerRef.current) {
+      clearTimeout(autoSubmitTimerRef.current);
+      autoSubmitTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearAutoSubmitTimer, []);
+
+  const submitBarcode = async (rawCode: string) => {
+    clearAutoSubmitTimer();
+    const code = rawCode.trim();
+    if (!code || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     try {
       const product = await findProductByBarcode(code);
       if (product) {
@@ -110,6 +123,32 @@ export function ProductGrid() {
       }
     } catch {
       showToast("Erro ao buscar produto.", "error");
+    } finally {
+      isSubmittingRef.current = false;
+    }
+  };
+
+  const handleBarcodeSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submitBarcode(barcodeInput);
+  };
+
+  const handleBarcodeChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, "");
+    if (digits === barcodeInput) return;
+    setBarcodeInput(digits);
+    clearAutoSubmitTimer();
+
+    if (!isValidGtin(digits)) return;
+
+    if (digits.length === 14) {
+      void submitBarcode(digits);
+    } else {
+      // Short debounce avoids firing early when an 8- or 12-digit prefix of a longer scan happens to pass Mod-10
+      autoSubmitTimerRef.current = setTimeout(() => {
+        autoSubmitTimerRef.current = null;
+        void submitBarcode(digits);
+      }, 250);
     }
   };
 
@@ -144,8 +183,9 @@ export function ProductGrid() {
             ref={barcodeInputRef}
             autoFocus
             type="text"
+            inputMode="numeric"
             value={barcodeInput}
-            onChange={(e) => setBarcodeInput(e.target.value)}
+            onChange={(e) => handleBarcodeChange(e.target.value)}
             placeholder="Ler código de barras..."
             className="w-full pl-11 pr-11 py-3.5 bg-[#1b1c20] border border-primary/50 rounded-lg text-zinc-100 placeholder-zinc-500 focus:border-primary transition-colors text-lg font-semibold font-mono tracking-wide"
           />
@@ -155,6 +195,7 @@ export function ProductGrid() {
             <button
               type="button"
               onClick={() => {
+                clearAutoSubmitTimer();
                 setBarcodeInput("");
                 barcodeInputRef.current?.focus();
               }}
@@ -245,7 +286,7 @@ export function ProductGrid() {
               </div>
               <button
                 type="submit"
-                className="col-span-2 py-2 px-3 bg-primary hover:bg-[#e57e00] text-[#111214] rounded-md text-xs font-semibold transition-colors cursor-pointer"
+                className="col-span-2 py-2 px-3 bg-primary hover:bg-[#e57e00] text-white rounded-md text-xs font-semibold transition-colors cursor-pointer"
               >
                 Adicionar
               </button>
@@ -281,7 +322,7 @@ export function ProductGrid() {
               )}
               <button
                 onClick={() => setShowCustomItemRow(true)}
-                className="px-3.5 py-2 bg-primary hover:bg-[#e57e00] text-[#111214] text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                className="px-3.5 py-2 bg-primary hover:bg-[#e57e00] text-white text-xs font-semibold rounded-md transition-colors cursor-pointer"
               >
                 Item Avulso (Ctrl+N)
               </button>
@@ -356,7 +397,7 @@ export function ProductGrid() {
                       <span className="text-sm font-bold font-mono text-zinc-100">
                         {formatCurrency(product.price)}
                       </span>
-                      <div className="p-1.5 rounded-md bg-[#222429] group-hover:bg-primary group-hover:text-[#111214] text-zinc-400 transition-colors">
+                      <div className="p-1.5 rounded-md bg-[#222429] group-hover:bg-primary group-hover:text-white text-zinc-400 transition-colors">
                         <Plus className="w-3.5 h-3.5" />
                       </div>
                     </div>

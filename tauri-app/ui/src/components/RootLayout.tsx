@@ -157,6 +157,11 @@ export function RootLayout() {
   const [regPrice, setRegPrice] = useState("");
   const [regBarcode, setRegBarcode] = useState("");
   const [isLookingUpRegGtin, setIsLookingUpRegGtin] = useState(false);
+  const focusRegBarcodeRef = useRef(false);
+
+  useEffect(() => {
+    if (!showRegisterModal) focusRegBarcodeRef.current = false;
+  }, [showRegisterModal]);
 
   // Custom Item Form states (Frictionless Entry)
   const [showCustomItemRow, setShowCustomItemRow] = useState(false);
@@ -628,6 +633,7 @@ export function RootLayout() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r") {
         e.preventDefault();
+        focusRegBarcodeRef.current = true;
         setShowRegisterModal(true);
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
@@ -1338,6 +1344,7 @@ export function RootLayout() {
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Cód. Barras</label>
                     <div className="relative">
                       <input
+                        autoFocus={focusRegBarcodeRef.current || !regBarcode.trim()}
                         type="text"
                         value={regBarcode}
                         onChange={(e) => setRegBarcode(e.target.value)}
@@ -1362,6 +1369,7 @@ export function RootLayout() {
                   <div className="col-span-3 space-y-1.5">
                     <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Preço (R$)</label>
                     <input
+                      autoFocus={!focusRegBarcodeRef.current && !!regBarcode.trim()}
                       required
                       type="text"
                       value={regPrice}

@@ -157,7 +157,7 @@ export function CartPanel() {
         <button
           onClick={() => setShowPaymentModal(true)}
           disabled={cart.length === 0 || checkoutMutation.isPending}
-          className="w-full py-3.5 px-4 text-sm font-bold text-[#111214] rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-primary hover:bg-[#e57e00] cursor-pointer flex items-center justify-center gap-2"
+          className="w-full py-3.5 px-4 text-sm font-bold text-white rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-primary hover:bg-[#e57e00] cursor-pointer flex items-center justify-center gap-2"
         >
           <span>{checkoutMutation.isPending ? "Finalizando..." : "Finalizar Venda"}</span>
           {!checkoutMutation.isPending && (

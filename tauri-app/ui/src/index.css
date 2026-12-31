@@ -110,10 +110,191 @@ body {
 
 .btn-primary {
   background: #fd8b00;
-  color: #111214;
+  color: #ffffff;
   transition: background-color 0.15s ease;
 }
 
 .btn-primary:hover {
   background: #e57e00;
+}
+
+/* Light mode */
+html.light {
+  color-scheme: light;
+  --background: #f4f5f7;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #ea7800;
+  --primary-foreground: #ffffff;
+  --secondary: #eceef2;
+  --secondary-foreground: #18181b;
+  --muted: #eceef2;
+  --muted-foreground: #52525b;
+  --accent: #eceef2;
+  --accent-foreground: #18181b;
+  --border: #e2e5ea;
+  --input: #ffffff;
+  --ring: #ea7800;
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: #cbd2dc;
+}
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #9aa4b2;
+}
+
+html.light .glass-panel {
+  background: #ffffff;
+  border-color: #e2e5ea;
+}
+html.light .glass-input {
+  background: #f8f9fb;
+  border-color: #d4d8e0;
+}
+
+/* Light mode surface remapping (unlayered beats Tailwind @layer utilities) */
+html.light .bg-\[\#111214\],
+html.light .bg-\[\#181919\]\/60 {
+  background-color: #f4f5f7;
+}
+html.light .bg-\[\#141518\],
+html.light .bg-\[\#18191c\],
+html.light .bg-\[\#1c1d1d\]\/80,
+html.light .bg-\[\#1c1d1e\] {
+  background-color: #ffffff;
+}
+html.light .bg-\[\#1b1c20\],
+html.light .bg-\[\#1c1e22\],
+html.light .bg-\[\#1e2024\],
+html.light .bg-white\/1,
+html.light .bg-white\/2,
+html.light .bg-white\/3 {
+  background-color: #f8f9fb;
+}
+html.light .bg-\[\#222429\],
+html.light .bg-\[\#26282d\],
+html.light .bg-\[\#26282e\],
+html.light .bg-white\/5 {
+  background-color: #eef0f4;
+}
+html.light .bg-white\/10 {
+  background-color: #e4e7ec;
+}
+html.light .bg-black\/75,
+html.light .bg-black\/70 {
+  background-color: rgba(15, 23, 42, 0.45);
+}
+html.light .bg-black\/50 {
+  background-color: rgba(15, 23, 42, 0.35);
+}
+html.light .brand-badge {
+  background-color: #18191c;
+  border-color: #2e3036;
+}
+
+/* Hover backgrounds */
+html.light .hover\:bg-\[\#1f2125\]:hover,
+html.light .hover\:bg-\[\#1e2024\]:hover,
+html.light .hover\:bg-\[\#25282e\]:hover,
+html.light .hover\:bg-white\/2:hover,
+html.light .hover\:bg-white\/3:hover,
+html.light .hover\:bg-white\/4:hover,
+html.light .hover\:bg-white\/5:hover {
+  background-color: #eef0f4;
+}
+html.light .hover\:bg-white\/8:hover,
+html.light .hover\:bg-white\/10:hover {
+  background-color: #e2e6ed;
+}
+
+/* Borders & dividers */
+html.light .border-\[\#26282d\],
+html.light .border-\[\#2a2c31\],
+html.light .border-white\/5 {
+  border-color: #e2e5ea;
+}
+html.light .border-\[\#2e3036\],
+html.light .border-white\/10,
+html.light .border-slate-700\/50 {
+  border-color: #d4d8e0;
+}
+html.light .divide-white\/5 > :not(:last-child) {
+  border-color: #eceef2;
+}
+html.light .hover\:border-\[\#34373e\]:hover,
+html.light .hover\:border-\[\#383b42\]:hover,
+html.light .hover\:border-white\/10:hover,
+html.light .hover\:border-white\/20:hover {
+  border-color: #b8bec9;
+}
+
+/* Typography */
+html.light .text-zinc-100,
+html.light .text-slate-100,
+html.light .text-zinc-200,
+html.light .text-slate-200 {
+  color: #18181b;
+}
+html.light .text-zinc-300,
+html.light .text-slate-300 {
+  color: #3f3f46;
+}
+html.light .text-zinc-400,
+html.light .text-slate-400 {
+  color: #52525b;
+}
+html.light .text-zinc-500,
+html.light .text-slate-500,
+html.light .text-zinc-600 {
+  color: #71717a;
+}
+html.light .placeholder-zinc-500::placeholder,
+html.light .placeholder-slate-600::placeholder {
+  color: #9ca3af;
+}
+html.light .text-white:not(.bg-primary):not(.bg-emerald-600):not(.bg-slate-700):not(.bg-gradient-to-r) {
+  color: #18181b;
+}
+html.light .hover\:text-white:not(.bg-primary):not(.bg-emerald-600):not(.bg-slate-700):hover,
+html.light .hover\:text-zinc-100:hover,
+html.light .hover\:text-zinc-200:hover,
+html.light .hover\:text-slate-200:hover {
+  color: #09090b;
+}
+
+/* Status text contrast on light surfaces */
+html.light .text-emerald-400,
+html.light .text-emerald-300 {
+  color: #047857;
+}
+html.light .text-amber-400,
+html.light .text-amber-300 {
+  color: #b45309;
+}
+html.light .text-red-400,
+html.light .text-red-300,
+html.light .text-rose-400,
+html.light .text-rose-300 {
+  color: #dc2626;
+}
+
+/* Toasts */
+html.light .bg-emerald-950\/95 {
+  background-color: #ecfdf5;
+}
+html.light .text-emerald-200 {
+  color: #065f46;
+}
+html.light .bg-red-950\/95 {
+  background-color: #fef2f2;
+}
+html.light .text-red-200 {
+  color: #991b1b;
+}
+html.light .bg-slate-900\/95 {
+  background-color: #ffffff;
 }

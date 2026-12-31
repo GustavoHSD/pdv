@@ -220,24 +220,24 @@ export function DashboardView() {
                       <stop offset="95%" stopColor="#fd8b00" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.03)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis 
                     dataKey="hour" 
-                    stroke="rgba(255, 255, 255, 0.3)" 
+                    stroke="var(--muted-foreground)" 
                     tickLine={false}
                     tickFormatter={(h) => `${h}:00`}
                   />
                   <YAxis 
-                    stroke="rgba(255, 255, 255, 0.3)" 
+                    stroke="var(--muted-foreground)" 
                     tickLine={false}
                     tickFormatter={(val) => `R$${val / 100}`}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#2d2d2d",
-                      borderColor: "rgba(255,255,255,0.08)",
+                      backgroundColor: "var(--popover)",
+                      borderColor: "var(--border)",
                       borderRadius: "8px",
-                      color: "#fff",
+                      color: "var(--popover-foreground)",
                       fontFamily: "monospace"
                     }}
                     formatter={(value: any, name: any) => {
