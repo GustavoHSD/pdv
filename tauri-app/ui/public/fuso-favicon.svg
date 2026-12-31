@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Fuso PDV logo symbol (small-size cut for 16-24 px)</title>
+  <g id="symbol">
+    <!-- Simplified bold receipt (width 156 = 6x26, exact 45-deg teeth) with heavier F cutout -->
+    <path fill="#FD8B00" fill-rule="evenodd" d="
+      M 50 46 L 76 20 L 102 46 L 128 20 L 154 46 L 180 20 L 206 46 V 162 H 50 Z
+      M 88 58 H 174 V 80 H 112 V 96 H 158 V 118 H 112 V 148 H 88 Z
+    "/>
+    <!-- Simplified printer dock: single bold slot cutout, generous 16u separation -->
+    <path fill="#F4F4F5" fill-rule="evenodd" d="
+      M 42 178 H 214 A 22 22 0 0 1 236 200 V 214 A 22 22 0 0 1 214 236 H 42 A 22 22 0 0 1 20 214 V 200 A 22 22 0 0 1 42 178 Z
+      M 68 199 H 188 A 8 8 0 0 1 188 215 H 68 A 8 8 0 0 1 68 199 Z
+    "/>
+  </g>
+</svg>

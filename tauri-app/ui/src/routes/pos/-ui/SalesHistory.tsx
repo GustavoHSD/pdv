@@ -1,4 +1,4 @@
-import { RefreshCw, ChevronDown, Trash2 } from "lucide-react";
+import { RefreshCw, ChevronDown, Trash2, Clock } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAppContext } from "../../../context/AppContext";
 import { deleteSale } from "../../../lib/tauri";
@@ -19,12 +19,12 @@ export function SalesHistory() {
     <div className="flex-1 overflow-y-auto p-4 space-y-3">
       {todaysSales.length === 0 ? (
         <div className="h-full flex flex-col items-center justify-center text-center p-8">
-          <div className="bg-white/3 p-4 rounded-full border border-white/5 mb-4">
-            <RefreshCw className="w-8 h-8 text-slate-700" />
+          <div className="bg-[#18191c] p-3.5 rounded-lg border border-[#2a2c31] mb-3">
+            <Clock className="w-6 h-6 text-zinc-600" />
           </div>
-          <p className="text-slate-400 font-medium mb-1">Nenhuma Venda Hoje</p>
-          <p className="text-xs text-slate-500 max-w-[260px]">
-            As vendas concluídas hoje aparecerão listadas aqui em ordem cronológica.
+          <p className="text-zinc-300 text-sm font-medium mb-1">Nenhuma venda hoje</p>
+          <p className="text-xs text-zinc-500 max-w-[240px]">
+            As vendas concluídas hoje aparecem aqui.
           </p>
         </div>
       ) : (
@@ -42,7 +42,7 @@ export function SalesHistory() {
           return (
             <div
               key={sale.id}
-              className="bg-white/2 border border-white/5 rounded-xl overflow-hidden transition-all hover:border-white/10"
+              className="bg-[#18191c] border border-[#26282d] rounded-lg overflow-hidden transition-colors hover:border-[#34373e]"
             >
               {/* Sale Row Header */}
               <div

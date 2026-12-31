@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Fuso PDV logo symbol (full colour, dark background)</title>
+  <g id="symbol">
+    <!-- Hero thermal receipt in Fuso Orange with optically centered carved F -->
+    <path fill="#FD8B00" fill-rule="evenodd" d="
+      M 56 44 L 80 20 L 104 44 L 128 20 L 152 44 L 176 20 L 200 44 V 158 H 56 Z
+      M 92 58 H 172 V 78 H 114 V 94 H 158 V 114 H 114 V 144 H 92 Z
+    "/>
+    <!-- Low-profile countertop printer dock in Crisp Off-White for dark surfaces -->
+    <path fill="#F4F4F5" fill-rule="evenodd" d="
+      M 46 172 H 210 A 22 22 0 0 1 232 194 V 212 A 22 22 0 0 1 210 234 H 46 A 22 22 0 0 1 24 212 V 194 A 22 22 0 0 1 46 172 Z
+      M 60 195 H 144 A 8 8 0 0 1 144 211 H 60 A 8 8 0 0 1 60 195 Z
+      M 186 193 A 10 10 0 1 1 185.9 193 Z
+    "/>
+  </g>
+</svg>

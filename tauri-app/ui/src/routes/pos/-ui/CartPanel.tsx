@@ -1,4 +1,4 @@
-import { ShoppingBag, Trash2, MinusCircle, PlusCircle } from "lucide-react";
+import { ShoppingBag, Trash2, Minus, Plus } from "lucide-react";
 import { useAppContext } from "../../../context/AppContext";
 
 export function CartPanel() {
@@ -19,20 +19,17 @@ export function CartPanel() {
   return (
     <>
       {/* Cart Header */}
-      <div className="p-4 border-b border-white/5 bg-[#1c1d1d]/60 flex items-center justify-between">
+      <div className="px-4 py-3 border-b border-[#26282d] flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <ShoppingBag className="w-5 h-5 text-primary" />
-          <h2 className="font-bold text-slate-200 text-sm">Sacola de Venda</h2>
-          <span className="bg-primary/15 text-primary text-xs px-2 py-0.5 rounded-full border border-primary/20 font-bold">
+          <h2 className="font-semibold text-zinc-200 text-xs uppercase tracking-wider">Sacola</h2>
+          <span className="bg-[#222429] text-zinc-300 text-[11px] px-2 py-0.5 rounded font-mono">
             {cartTotals.totalItems} {cartTotals.totalItems === 1 ? "item" : "itens"}
           </span>
         </div>
         {cart.length > 0 && (
           <button
-            onClick={() => {
-              clearCart();
-            }}
-            className="text-xs text-slate-500 hover:text-red-400 transition-all font-semibold flex items-center gap-1 cursor-pointer"
+            onClick={() => clearCart()}
+            className="text-xs text-zinc-500 hover:text-red-400 transition-colors font-medium flex items-center gap-1 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Limpar
@@ -40,69 +37,68 @@ export function CartPanel() {
         )}
       </div>
 
-      {/* Cart Grid / List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-2">
+      {/* Cart List */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {cart.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-8">
-            <div className="bg-white/3 p-4 rounded-full border border-white/5 mb-4">
-              <ShoppingBag className="w-8 h-8 text-slate-700" />
+            <div className="bg-[#18191c] p-3.5 rounded-lg border border-[#2a2c31] mb-3">
+              <ShoppingBag className="w-6 h-6 text-zinc-600" />
             </div>
-            <p className="text-slate-400 font-medium mb-1">Carrinho Vazio</p>
-            <p className="text-xs text-slate-500 max-w-[260px]">
-              Selecione itens no grid da esquerda ou bip o leitor de código de barras para começar.
+            <p className="text-zinc-300 text-sm font-medium mb-1">Sacola vazia</p>
+            <p className="text-xs text-zinc-500 max-w-[240px]">
+              Leia um código de barras ou selecione um produto à esquerda.
             </p>
           </div>
         ) : (
           cart.map((item: any, index: number) => (
             <div
               key={index}
-              className="flex items-center justify-between p-3 bg-white/2 border border-white/5 rounded-xl transition-all hover:bg-white/4 group"
+              className="flex items-center justify-between px-3.5 py-2.5 bg-[#18191c] border border-[#26282d] rounded-lg hover:border-[#34373e] transition-colors group"
             >
-              <div className="min-w-0 flex-1 pr-4">
-                <h4 className="font-semibold text-sm text-slate-200 truncate">
+              <div className="min-w-0 flex-1 pr-3">
+                <h4 className="font-medium text-sm text-zinc-100 truncate">
                   {item.product ? item.product.name : item.customName}
                 </h4>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="text-[10px] text-slate-400 font-semibold font-mono bg-white/5 px-1.5 py-0.5 rounded border border-white/5">
-                    {item.product ? `SKU: ${item.product.sku}` : "AVULSO"}
+                  <span className="text-[10px] text-zinc-400 font-mono bg-[#111214] px-1.5 py-0.5 rounded border border-[#2a2c31]">
+                    {item.product ? item.product.sku : "AVULSO"}
                   </span>
-                  <span className="text-xs text-slate-400 font-semibold">
+                  <span className="text-xs text-zinc-400 font-mono">
                     {formatCurrency(item.price)}
                   </span>
                 </div>
               </div>
 
               {/* Item controls */}
-              <div className="flex items-center gap-4">
-                {/* Quantity Counter */}
-                <div className="flex items-center bg-white/5 rounded-lg border border-white/5 p-0.5">
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center bg-[#111214] rounded-md border border-[#2a2c31]">
                   <button
                     onClick={() => updateQty(index, -1)}
-                    className="p-1 hover:text-white text-slate-400 transition-all cursor-pointer"
+                    className="p-1.5 text-zinc-400 hover:text-white transition-colors cursor-pointer"
                   >
-                    <MinusCircle className="w-4 h-4" />
+                    <Minus className="w-3.5 h-3.5" />
                   </button>
-                  <span className="w-8 text-center text-sm font-bold font-mono text-slate-200">
+                  <span className="w-7 text-center text-xs font-semibold font-mono text-zinc-100">
                     {item.quantity}
                   </span>
                   <button
                     onClick={() => updateQty(index, 1)}
-                    className="p-1 hover:text-white text-slate-400 transition-all cursor-pointer"
+                    className="p-1.5 text-zinc-400 hover:text-white transition-colors cursor-pointer"
                   >
-                    <PlusCircle className="w-4 h-4" />
+                    <Plus className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                {/* Subtotal */}
-                <span className="w-20 text-right font-bold font-mono text-sm text-slate-100">
+                <span className="w-20 text-right font-semibold font-mono text-sm text-zinc-100">
                   {formatCurrency(item.price * item.quantity)}
                 </span>
 
                 <button
                   onClick={() => removeFromCart(index)}
-                  className="p-2 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                  className="p-1.5 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
+                  title="Remover item"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -110,40 +106,40 @@ export function CartPanel() {
         )}
       </div>
 
-      {/* Cart Footer Aggregate & Checkout */}
-      <div className="p-6 border-t border-white/5 bg-[#1c1d1d]/80 space-y-4">
-        <div className="space-y-2">
-          <div className="flex justify-between text-xs text-slate-400">
-            <span>Itens agregados</span>
-            <span className="font-bold">{cartTotals.totalItems}</span>
+      {/* Cart Footer & Checkout */}
+      <div className="p-5 border-t border-[#26282d] bg-[#18191c] space-y-3.5">
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs text-zinc-400">
+            <span>Itens</span>
+            <span className="font-mono font-medium text-zinc-200">{cartTotals.totalItems}</span>
           </div>
 
           {discountCents > 0 && (
             <>
-              <div className="flex justify-between text-xs text-slate-400">
+              <div className="flex justify-between text-xs text-zinc-400">
                 <span>Subtotal</span>
-                <span className="font-semibold font-mono">{formatCurrency(cartTotals.totalAmount)}</span>
+                <span className="font-mono">{formatCurrency(cartTotals.totalAmount)}</span>
               </div>
               <div className="flex justify-between text-xs text-red-400">
                 <span>Desconto</span>
-                <span className="font-bold font-mono">- {formatCurrency(discountCents)}</span>
+                <span className="font-mono font-medium">- {formatCurrency(discountCents)}</span>
               </div>
             </>
           )}
 
-          <div className="flex justify-between items-end border-t border-white/5 pt-2">
-            <span className="text-sm font-semibold text-slate-300 font-bold">
-              {discountCents > 0 ? "Total a Pagar" : "Valor Total"}
+          <div className="flex justify-between items-baseline border-t border-[#26282d] pt-2.5">
+            <span className="text-sm font-semibold text-zinc-300">
+              {discountCents > 0 ? "Total a Pagar" : "Total"}
             </span>
-            <span className="text-3xl font-extrabold text-white font-mono tracking-tight">
+            <span className="text-3xl font-bold text-white font-mono tracking-tight">
               {formatCurrency(Math.max(0, cartTotals.totalAmount - discountCents))}
             </span>
           </div>
         </div>
 
-        {/* Discount Input Field */}
-        <div className="flex items-center gap-2.5 bg-white/2 border border-white/5 rounded-xl px-3 py-2">
-          <span className="text-xs font-bold text-slate-400">Desconto (R$)</span>
+        {/* Discount Input */}
+        <div className="flex items-center gap-2.5 bg-[#111214] border border-[#2a2c31] rounded-md px-3 py-1.5">
+          <span className="text-xs font-medium text-zinc-400">Desconto (R$)</span>
           <input
             type="text"
             placeholder="0,00"
@@ -154,16 +150,19 @@ export function CartPanel() {
                 setDiscountInput(val);
               }
             }}
-            className="flex-1 bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-right text-xs font-bold font-mono text-white focus:outline-none focus:border-primary"
+            className="flex-1 bg-transparent px-2 py-1 text-right text-xs font-semibold font-mono text-white focus:outline-none"
           />
         </div>
 
         <button
           onClick={() => setShowPaymentModal(true)}
           disabled={cart.length === 0 || checkoutMutation.isPending}
-          className="w-full py-4 text-center text-base font-bold text-white rounded-xl shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-primary to-[#d97706] hover:from-[#ff9d24] hover:to-[#fd8b00] shadow-orange-955/20 active:translate-y-0.5 cursor-pointer"
+          className="w-full py-3.5 px-4 text-sm font-bold text-white rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-primary hover:bg-[#e57e00] cursor-pointer flex items-center justify-center gap-2"
         >
-          {checkoutMutation.isPending ? "FINALIZANDO VENDA..." : "FINALIZAR COMPRA (F12)"}
+          <span>{checkoutMutation.isPending ? "Finalizando..." : "Finalizar Venda"}</span>
+          {!checkoutMutation.isPending && (
+            <kbd className="text-[11px] font-mono bg-black/15 px-1.5 py-0.5 rounded">F12</kbd>
+          )}
         </button>
       </div>
     </>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Sparkles, ShoppingBag, RefreshCw, CheckCircle2, Barcode, Calendar } from "lucide-react";
+import { DollarSign, ShoppingBag, RefreshCw, CheckCircle2, Barcode, Calendar } from "lucide-react";
 import {
   AreaChart,
   Area,
@@ -72,51 +72,44 @@ export function DashboardView() {
   const topProductsSublabel = preset === "today" ? "Top 5 itens ordenados por quantidade hoje" : "Top 5 itens ordenados por quantidade no período";
 
   return (
-    /* Dashboard analytics panel */
-    <div className="flex-1 flex flex-col overflow-hidden bg-[#181919]/60 p-6 space-y-6">
-      
+    <div className="flex-1 flex flex-col overflow-hidden bg-[#111214] p-6 space-y-5">
       {/* Date Filter Row */}
-      <div className="flex items-center justify-between bg-[#1c1d1d]/40 border border-white/5 p-4 rounded-2xl shrink-0 select-none">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-primary/10 rounded-xl border border-primary/20 text-primary">
-            <Calendar className="w-5 h-5" />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Período de Análise</h4>
-            <p className="text-[10px] text-slate-500 font-medium">Filtrar faturamento, transações e métricas por data</p>
-          </div>
+      <div className="flex items-center justify-between bg-[#18191c] border border-[#2a2c31] px-4 py-3 rounded-lg shrink-0 select-none">
+        <div className="flex items-center gap-2.5">
+          <Calendar className="w-4 h-4 text-primary shrink-0" />
+          <h4 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider">Período</h4>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {/* Preset Selector */}
           <select
             value={preset}
             onChange={(e) => handlePresetChange(e.target.value)}
-            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 font-semibold focus:border-primary focus:ring-1 focus:ring-primary outline-none cursor-pointer"
+            className="bg-[#111214] border border-[#2a2c31] rounded-md px-3 py-1.5 text-xs text-zinc-200 font-medium focus:border-primary outline-none cursor-pointer"
           >
-            <option value="today" className="bg-[#1c1d1d] text-slate-200">Hoje</option>
-            <option value="yesterday" className="bg-[#1c1d1d] text-slate-200">Ontem</option>
-            <option value="7days" className="bg-[#1c1d1d] text-slate-200">Últimos 7 dias</option>
-            <option value="30days" className="bg-[#1c1d1d] text-slate-200">Últimos 30 dias</option>
-            <option value="thisMonth" className="bg-[#1c1d1d] text-slate-200">Este Mês</option>
-            <option value="custom" className="bg-[#1c1d1d] text-slate-200">Personalizado</option>
+            <option value="today" className="bg-[#18191c] text-zinc-200">Hoje</option>
+            <option value="yesterday" className="bg-[#18191c] text-zinc-200">Ontem</option>
+            <option value="7days" className="bg-[#18191c] text-zinc-200">Últimos 7 dias</option>
+            <option value="30days" className="bg-[#18191c] text-zinc-200">Últimos 30 dias</option>
+            <option value="thisMonth" className="bg-[#18191c] text-zinc-200">Este Mês</option>
+            <option value="custom" className="bg-[#18191c] text-zinc-200">Personalizado</option>
           </select>
 
           {/* Custom Date Inputs */}
           {preset === "custom" && (
-            <div className="flex items-center gap-2 animate-in fade-in slide-in-from-right-3 duration-200">
+            <div className="flex items-center gap-2">
               <input
                 type="date"
                 value={dashboardStartDate || formatDate(new Date())}
                 onChange={(e) => setDashboardStartDate(e.target.value)}
-                className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 font-semibold focus:border-primary focus:ring-1 focus:ring-primary outline-none"
+                className="bg-[#111214] border border-[#2a2c31] rounded-md px-2.5 py-1.5 text-xs text-zinc-200 font-mono focus:border-primary outline-none"
               />
-              <span className="text-slate-500 text-xs font-semibold">até</span>
+              <span className="text-zinc-500 text-xs">até</span>
               <input
                 type="date"
                 value={dashboardEndDate || formatDate(new Date())}
                 onChange={(e) => setDashboardEndDate(e.target.value)}
-                className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 font-semibold focus:border-primary focus:ring-1 focus:ring-primary outline-none"
+                className="bg-[#111214] border border-[#2a2c31] rounded-md px-2.5 py-1.5 text-xs text-zinc-200 font-mono focus:border-primary outline-none"
               />
             </div>
           )}
@@ -124,101 +117,87 @@ export function DashboardView() {
       </div>
 
       {/* Top Grid: Metric Cards */}
-      <div className="grid grid-cols-4 gap-6 shrink-0">
-        
+      <div className="grid grid-cols-4 gap-4 shrink-0">
         {/* Card 1: Revenue */}
-        <div className="glass-panel p-5 rounded-2xl border border-white/5 space-y-2 relative overflow-hidden">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{revenueLabel}</p>
-              <h3 className="text-2xl font-black tracking-tight text-white mt-1.5 font-mono">
-                {formatCurrency(dashboardSummary?.today_revenue ?? 0)}
-              </h3>
-            </div>
-            <div className="p-3 bg-primary/10 rounded-xl border border-primary/20 text-primary">
-              <Sparkles className="w-5 h-5" />
-            </div>
+        <div className="bg-[#18191c] p-4 rounded-lg border border-[#2a2c31] space-y-2">
+          <div className="flex justify-between items-center">
+            <p className="text-[11px] text-zinc-400 font-medium uppercase tracking-wider">{revenueLabel}</p>
+            <DollarSign className="w-4 h-4 text-primary" />
           </div>
-          <div className="text-[9px] text-slate-500 font-mono tracking-wider uppercase">
+          <h3 className="text-2xl font-bold tracking-tight text-white font-mono">
+            {formatCurrency(dashboardSummary?.today_revenue ?? 0)}
+          </h3>
+          <div className="text-[11px] text-zinc-500">
             {revenueSublabel}
           </div>
         </div>
 
         {/* Card 2: Transactions & AOV */}
-        <div className="glass-panel p-5 rounded-2xl border border-white/5 space-y-2 relative overflow-hidden">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{transactionsLabel}</p>
-              <h3 className="text-2xl font-black tracking-tight text-white mt-1.5 font-mono">
-                {dashboardSummary?.today_transactions ?? 0} <span className="text-xs font-sans text-slate-400 font-semibold">vendas</span>
-              </h3>
-            </div>
-            <div className="p-3 bg-primary/10 rounded-xl border border-primary/20 text-primary">
-              <ShoppingBag className="w-5 h-5" />
-            </div>
+        <div className="bg-[#18191c] p-4 rounded-lg border border-[#2a2c31] space-y-2">
+          <div className="flex justify-between items-center">
+            <p className="text-[11px] text-zinc-400 font-medium uppercase tracking-wider">{transactionsLabel}</p>
+            <ShoppingBag className="w-4 h-4 text-zinc-400" />
           </div>
-          <div className="text-xs text-slate-300 font-medium">
-            Ticket Médio: <span className="font-bold font-mono text-primary">{formatCurrency(dashboardSummary?.today_aov ?? 0)}</span>
+          <h3 className="text-2xl font-bold tracking-tight text-white font-mono">
+            {dashboardSummary?.today_transactions ?? 0}{" "}
+            <span className="text-xs font-sans text-zinc-400 font-medium">vendas</span>
+          </h3>
+          <div className="text-xs text-zinc-400">
+            Ticket médio: <span className="font-semibold font-mono text-zinc-200">{formatCurrency(dashboardSummary?.today_aov ?? 0)}</span>
           </div>
         </div>
 
         {/* Card 3: System Sync Health */}
-        <div className="glass-panel p-5 rounded-2xl border border-white/5 space-y-2 relative overflow-hidden">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Sync Fila ERP</p>
-              <h3 className={`text-2xl font-black tracking-tight mt-1.5 font-mono ${
+        <div className="bg-[#18191c] p-4 rounded-lg border border-[#2a2c31] space-y-2">
+          <div className="flex justify-between items-center">
+            <p className="text-[11px] text-zinc-400 font-medium uppercase tracking-wider">Fila Bling</p>
+            <RefreshCw
+              className={`w-4 h-4 ${
                 (dashboardSummary?.pending_syncs ?? 0) > 0 || (dashboardSummary?.failed_syncs ?? 0) > 0
-                  ? "text-orange-500"
+                  ? "text-amber-400"
                   : "text-emerald-400"
-              }`}>
-                {dashboardSummary?.pending_syncs ?? 0} P / {dashboardSummary?.failed_syncs ?? 0} F
-              </h3>
-            </div>
-            <div className={`p-3 rounded-xl border ${
-              (dashboardSummary?.pending_syncs ?? 0) > 0 || (dashboardSummary?.failed_syncs ?? 0) > 0
-                ? "bg-orange-500/10 border-orange-500/20 text-orange-400"
-                : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-            }`}>
-              <RefreshCw className={`w-5 h-5 ${(dashboardSummary?.pending_syncs ?? 0) > 0 ? "animate-spin" : ""}`} />
-            </div>
+              }`}
+            />
           </div>
-          <div className="text-xs font-semibold">
-            {((dashboardSummary?.pending_syncs ?? 0) === 0 && (dashboardSummary?.failed_syncs ?? 0) === 0) ? (
+          <h3
+            className={`text-2xl font-bold tracking-tight font-mono ${
+              (dashboardSummary?.pending_syncs ?? 0) > 0 || (dashboardSummary?.failed_syncs ?? 0) > 0
+                ? "text-amber-400"
+                : "text-emerald-400"
+            }`}
+          >
+            {dashboardSummary?.pending_syncs ?? 0} P / {dashboardSummary?.failed_syncs ?? 0} F
+          </h3>
+          <div className="text-xs font-medium">
+            {(dashboardSummary?.pending_syncs ?? 0) === 0 && (dashboardSummary?.failed_syncs ?? 0) === 0 ? (
               <span className="text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> 100% Sincronizado
+                <CheckCircle2 className="w-3.5 h-3.5" /> Sincronizado
               </span>
             ) : (
-              <span className="text-orange-400">Ações pendentes de envio</span>
+              <span className="text-amber-400">Pendente de envio</span>
             )}
           </div>
         </div>
 
         {/* Card 4: Catalog Sales Ratio */}
-        <div className="glass-panel p-5 rounded-2xl border border-white/5 space-y-2 relative overflow-hidden">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Vendas Avulsas</p>
-              <h3 className="text-2xl font-black tracking-tight text-white mt-1.5 font-mono">
-                {((dashboardSummary?.unregistered_ratio ?? 0) * 100).toFixed(1)}%
-              </h3>
-            </div>
-            <div className="p-3 bg-primary/10 rounded-xl border border-primary/20 text-primary">
-              <Barcode className="w-5 h-5" />
-            </div>
+        <div className="bg-[#18191c] p-4 rounded-lg border border-[#2a2c31] space-y-2">
+          <div className="flex justify-between items-center">
+            <p className="text-[11px] text-zinc-400 font-medium uppercase tracking-wider">Vendas Avulsas</p>
+            <Barcode className="w-4 h-4 text-zinc-400" />
           </div>
-          <div className="text-xs text-slate-400">
+          <h3 className="text-2xl font-bold tracking-tight text-white font-mono">
+            {((dashboardSummary?.unregistered_ratio ?? 0) * 100).toFixed(1)}%
+          </h3>
+          <div className="text-xs text-zinc-500">
             {unregisteredLabel}
           </div>
         </div>
-
       </div>
 
       {/* Bottom Section: Chart and Top Products */}
-      <div className="flex-1 flex gap-6 min-h-0">
-        
+      <div className="flex-1 flex gap-4 min-h-0">
         {/* Left Side: Hourly chart timeline */}
-        <div className="flex-1 glass-panel rounded-2xl border border-white/5 p-5 flex flex-col min-h-0">
+        <div className="flex-1 bg-[#18191c] rounded-lg border border-[#2a2c31] p-5 flex flex-col min-h-0">
           <div className="mb-4">
             <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Distribuição Horária de Vendas</h3>
             <p className="text-[10px] text-slate-400 mt-0.5">Histórico de faturamento bruto e transações {periodLabel}</p>
@@ -241,24 +220,24 @@ export function DashboardView() {
                       <stop offset="95%" stopColor="#fd8b00" stopOpacity={0}/>
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.03)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis 
                     dataKey="hour" 
-                    stroke="rgba(255, 255, 255, 0.3)" 
+                    stroke="var(--muted-foreground)" 
                     tickLine={false}
                     tickFormatter={(h) => `${h}:00`}
                   />
                   <YAxis 
-                    stroke="rgba(255, 255, 255, 0.3)" 
+                    stroke="var(--muted-foreground)" 
                     tickLine={false}
                     tickFormatter={(val) => `R$${val / 100}`}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#2d2d2d",
-                      borderColor: "rgba(255,255,255,0.08)",
+                      backgroundColor: "var(--popover)",
+                      borderColor: "var(--border)",
                       borderRadius: "8px",
-                      color: "#fff",
+                      color: "var(--popover-foreground)",
                       fontFamily: "monospace"
                     }}
                     formatter={(value: any, name: any) => {
@@ -284,7 +263,7 @@ export function DashboardView() {
         </div>
 
         {/* Right Side: Top selling Products */}
-        <div className="w-[380px] glass-panel rounded-2xl border border-white/5 p-5 flex flex-col min-h-0">
+        <div className="w-[360px] bg-[#18191c] rounded-lg border border-[#2a2c31] p-5 flex flex-col min-h-0">
           <div className="mb-4">
             <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Produtos Mais Vendidos</h3>
             <p className="text-[10px] text-slate-400 mt-0.5">{topProductsSublabel}</p>
