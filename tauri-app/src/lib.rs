@@ -3,7 +3,7 @@ pub mod commands;
 use std::sync::Arc;
 use core_pdv::{
     AnalyticsService, BlingService, CheckoutService, GtinLookupService, ProductRepository,
-    SaleRepository,
+    SaleRepository, StalwartAuthService,
 };
 use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -15,6 +15,7 @@ pub struct AppState {
     pub bling_service: Arc<BlingService>,
     pub analytics_service: Arc<AnalyticsService>,
     pub gtin_lookup_service: Arc<GtinLookupService>,
+    pub stalwart_auth_service: Arc<StalwartAuthService>,
     pub db_pool: sqlx::SqlitePool,
 }
 
@@ -96,6 +97,9 @@ pub fn run() {
                         pool.clone(),
                     )
                 );
+                let stalwart_auth_service = Arc::new(
+                    core_pdv::services::stalwart_auth_service::StalwartAuthService::new(pool.clone())
+                );
 
                 // Inject resources into Tauri state pipeline
                 app.manage(AppState {
@@ -105,6 +109,7 @@ pub fn run() {
                     bling_service,
                     analytics_service,
                     gtin_lookup_service,
+                    stalwart_auth_service,
                     db_pool: pool.clone(),
                 });
             });
@@ -149,6 +154,13 @@ pub fn run() {
             commands::catalog_commands::sync_single_catalog_product,
             commands::catalog_commands::sync_barcode_to_bling,
             commands::catalog_commands::test_channel,
+            commands::auth_commands::get_stalwart_auth_status,
+            commands::auth_commands::save_stalwart_config,
+            commands::auth_commands::start_stalwart_login,
+            commands::auth_commands::complete_stalwart_login,
+            commands::auth_commands::login_with_stalwart,
+            commands::auth_commands::refresh_stalwart_token,
+            commands::auth_commands::logout_stalwart,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -465,6 +465,18 @@ export function RootLayout() {
             if (code) {
               router.navigate({ to: '/settings', search: { code } });
             }
+          } else if (urlObj.protocol === "pdv:" && urlObj.host === "stalwart-callback") {
+            const stalwartCode = urlObj.searchParams.get("code");
+            const directState = urlObj.searchParams.get("state");
+            const shortState = urlObj.searchParams.get("s");
+            const stalwartState =
+              directState || (shortState ? `pdv://stalwart-callback?s=${shortState}` : null);
+            if (stalwartCode && stalwartState) {
+              router.navigate({
+                to: '/settings',
+                search: { stalwartCode, stalwartState },
+              });
+            }
           }
         } catch (err) {
           console.error("Erro ao processar URL do deep link:", err);

@@ -279,3 +279,57 @@ export async function fetchBlingDeposits(): Promise<BlingDeposit[]> {
 export async function deleteSale(saleId: string): Promise<void> {
   return invoke<void>("delete_sale", { saleId });
 }
+
+export interface StalwartConfig {
+  issuer_url: string;
+  client_id: string;
+  redirect_uri: string;
+  scopes: string;
+}
+
+export interface StalwartAuthStatus {
+  is_authenticated: boolean;
+  issuer_url: string;
+  client_id: string;
+  redirect_uri: string;
+  scopes: string;
+  user_email: string | null;
+  user_name: string | null;
+  user_sub: string | null;
+  expires_at: number | null;
+  has_refresh_token: boolean;
+}
+
+export interface StalwartAuthorizationRequest {
+  authorize_url: string;
+  state: string;
+  redirect_uri: string;
+}
+
+export async function getStalwartAuthStatus(): Promise<StalwartAuthStatus> {
+  return invoke<StalwartAuthStatus>("get_stalwart_auth_status");
+}
+
+export async function saveStalwartConfig(config: StalwartConfig): Promise<StalwartAuthStatus> {
+  return invoke<StalwartAuthStatus>("save_stalwart_config", { config });
+}
+
+export async function startStalwartLogin(): Promise<StalwartAuthorizationRequest> {
+  return invoke<StalwartAuthorizationRequest>("start_stalwart_login");
+}
+
+export async function completeStalwartLogin(code: string, oauthState: string): Promise<StalwartAuthStatus> {
+  return invoke<StalwartAuthStatus>("complete_stalwart_login", { code, oauthState });
+}
+
+export async function loginWithStalwart(): Promise<StalwartAuthStatus> {
+  return invoke<StalwartAuthStatus>("login_with_stalwart");
+}
+
+export async function refreshStalwartToken(): Promise<StalwartAuthStatus> {
+  return invoke<StalwartAuthStatus>("refresh_stalwart_token");
+}
+
+export async function logoutStalwart(): Promise<StalwartAuthStatus> {
+  return invoke<StalwartAuthStatus>("logout_stalwart");
+}

@@ -2,6 +2,7 @@ pub mod product_commands;
 pub mod sale_commands;
 pub mod dashboard_commands;
 pub mod catalog_commands;
+pub mod auth_commands;
 
 #[derive(Debug, serde::Serialize)]
 pub struct CommandError {
